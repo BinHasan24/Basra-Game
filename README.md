@@ -82,6 +82,15 @@ Basra has many local variants. This game makes these choices:
 - Two players only. The four-player version, played in pairs, is not included.
 - A capturing card always takes **as many cards as it can**: every matching card and as many
   separate groups adding up to its value as possible. The game finds this capture for you.
+- If two captures take the same number of cards, the game takes the one worth **more points**,
+  for example the 2♣ rather than another 2. If they are still equal, it takes the cards that
+  came to the table **first**. Example: a 7♠ played on the table `A♥ 2♠ 3♣ 3♦ 4♠` can take
+  A+2+4 or A+3+3. The 2♠ came to the table before the 3s, so it takes `A♥ 2♠ 4♠`.
+- The seven of diamonds makes a basra only when **every** card on the table is a number card
+  and they add up to 10 or less. If a jack, queen or king is on the table, the 7♦ still
+  captures everything, but it is not a basra.
+- If the cards are tied 26–26 again, the carried points keep growing: the most cards in the
+  hand after two ties are worth 90, after three ties 120, and so on.
 - One game to 101 points. The best-of-five match from the full rules is not included.
 
 ## Game modes
