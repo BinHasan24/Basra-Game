@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import random
 
 import pytest
@@ -84,7 +85,7 @@ def test_cannot_play_a_card_you_do_not_hold() -> None:
 def test_four_new_cards_each_once_both_hands_are_empty() -> None:
     game: BasraGame = BasraGame(rng=random.Random(2))
     results: list[TurnResult] = [play_first_card(game) for _ in range(8)]
-    assert [r.new_round_dealt for r in results] == [False] * 7 + [True]
+    assert [result.new_round_dealt for result in results] == [False] * 7 + [True]
     assert game.round_number == 2
     assert len(game.view_for(0).hand) == 4
     assert len(game.view_for(1).hand) == 4
@@ -113,7 +114,7 @@ def test_hand_ends_after_six_rounds_and_last_capturer_takes_the_table(seed: int)
     assert result.hand_result is not None
     assert [score.card_count for score in result.hand_result.scores] == pile_sizes
     assert sum(pile_sizes) == 52
-    assert game.scores == tuple(s.total for s in result.hand_result.scores)
+    assert game.scores == tuple(hand_score.total for hand_score in result.hand_result.scores)
 
 
 def test_dealer_changes_every_hand() -> None:
@@ -188,3 +189,59 @@ def test_view_shows_own_hand_and_only_the_opponent_card_count() -> None:
     assert view.opponent_card_count == len(other_view.hand) == 3
     assert not set(view.hand) & set(other_view.hand)
     assert view.table_cards == game.table_cards
+
+
+def test_any_card_may_be_played_even_when_another_could_capture() -> None:
+    game: BasraGame = stacked_first_deal()  # seat 1 holds 2h 3h 4h 5h, table 9c 8c 6c KC
+    result: TurnResult = game.play_card(Card.parse("5h"))
+    assert not result.capture.captures_anything
+    assert game.table_cards == (*TABLE_CARDS, Card.parse("5h"))
+
+
+def test_new_round_adds_no_cards_to_the_table() -> None:
+    game: BasraGame = BasraGame(rng=random.Random(9))
+    while True:
+        table_before: tuple[Card, ...] = game.table_cards
+        card: Card = game.current_view().hand[0]
+        result: TurnResult = game.play_card(card)
+        if result.new_round_dealt:
+            break
+    expected: list[Card] = [
+        table_card for table_card in table_before if table_card not in result.capture.captured
+    ]
+    if not result.capture.captures_anything:
+        expected.append(card)
+    assert game.table_cards == tuple(expected)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_last_table_cards_are_not_a_basra(seed: int) -> None:
+    game: BasraGame = BasraGame(rng=random.Random(seed))
+    basra_counts: list[int] = [0, 0]
+    while True:
+        result: TurnResult = play_first_card(game)
+        if result.capture.is_basra:
+            basra_counts[result.seat] += 1
+        if result.ended_hand:
+            break
+    assert result.hand_result is not None
+    assert [score.basra_count for score in result.hand_result.scores] == basra_counts
+
+
+def test_basra_and_capture_are_logged_at_info(caplog: pytest.LogCaptureFixture) -> None:
+    order: list[Card] = cards("9h Ah KH QH  2s 3s 4s 5s  4c 5c 3d 6d")
+    game: BasraGame = BasraGame(player_names=("Ali", "Sara"), rng=StackedRandom(order))
+    with caplog.at_level(logging.INFO, logger="basra.core.game"):
+        game.play_card(Card.parse("9h"))  # 9 = 4+5 and 3+6: the whole table
+    assert "Sara plays 9♥ and captures 4♣ 5♣ 3♦ 6♦" in caplog.messages
+    assert "Sara makes a basra" in caplog.messages
+
+
+def test_game_needs_two_player_names() -> None:
+    with pytest.raises(ValueError, match="two players"):
+        BasraGame(player_names=("Ali",))
+
+
+def test_first_dealer_must_be_a_seat() -> None:
+    with pytest.raises(ValueError, match="first_dealer"):
+        BasraGame(first_dealer=2)

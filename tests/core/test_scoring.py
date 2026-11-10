@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from basra.core.cards import Card, full_deck
 from basra.core.scoring import HandResult, card_points, cards_points, score_hand
 from helpers import cards
@@ -50,3 +52,8 @@ def test_tied_cards_carry_the_bonus_and_it_grows_with_each_tie() -> None:
 def test_hand_card_points_add_up_the_captured_pile() -> None:
     result: HandResult = score_hand([cards("10d 2c JS"), cards("5h")], [0, 0])
     assert result.scores[0].card_points == 6
+
+
+def test_scoring_needs_exactly_two_players() -> None:
+    with pytest.raises(ValueError, match="two players"):
+        score_hand([cards("5h")], [0])
