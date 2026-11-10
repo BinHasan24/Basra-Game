@@ -252,7 +252,7 @@ class BasraGame:
         )
 
         self._current = other_seat(seat)
-        if any(p.hand for p in self._players):
+        if any(player.hand for player in self._players):
             return TurnResult(seat=seat, capture=capture)
         if self._deck:
             self._deal_round()
@@ -322,24 +322,10 @@ class BasraGame:
                 self._table.append(card)
 
     def _end_hand(self, seat: int, capture: Capture) -> TurnResult:
-        """Give the table to the last capturer, score the hand and check for a winner."""
+        """Finish the hand after its last card: hand out the table, score, check for a winner."""
         leftover: tuple[Card, ...] = tuple(self._table)
-        leftover_seat: int | None = self._last_capturer if leftover else None
-        if leftover_seat is not None:
-            self._players[leftover_seat].collect(leftover)
-        self._table = []
-
-        result: HandResult = score_hand(
-            piles=[p.pile for p in self._players],
-            basra_counts=[p.basra_count for p in self._players],
-            carried_bonus=self._carried_bonus,
-        )
-        self._hand_results.append(result)
-        self._carried_bonus = result.carried_bonus
-        for player, hand_score in zip(self._players, result.scores, strict=True):
-            player.add_score(hand_score.total)
-        logger.info("Hand %d over, scores %s", self._hand_number, self.scores)
-
+        leftover_seat: int | None = self._give_table_to_last_capturer()
+        result: HandResult = self._score_hand()
         self._phase = Phase.HAND_OVER
         self._check_winner()
         return TurnResult(
@@ -349,6 +335,36 @@ class BasraGame:
             leftover_seat=leftover_seat,
             hand_result=result,
         )
+
+    def _give_table_to_last_capturer(self) -> int | None:
+        """Give the cards left on the table to the last player who captured.
+
+        Returns:
+            The seat that received the cards, or ``None`` if the table was empty.
+        """
+        leftover: list[Card] = self._table
+        self._table = []
+        # The last capturer always exists: jacks never stay on the first table, so all
+        # four are dealt to the players, and the table cannot empty before a capture.
+        # The first jack played therefore lands on cards and captures them.
+        if not leftover or self._last_capturer is None:
+            return None
+        self._players[self._last_capturer].collect(leftover)
+        return self._last_capturer
+
+    def _score_hand(self) -> HandResult:
+        """Score the finished hand and add the points to the game totals."""
+        result: HandResult = score_hand(
+            piles=[player.pile for player in self._players],
+            basra_counts=[player.basra_count for player in self._players],
+            carried_bonus=self._carried_bonus,
+        )
+        self._hand_results.append(result)
+        self._carried_bonus = result.carried_bonus
+        for player, hand_score in zip(self._players, result.scores, strict=True):
+            player.add_score(hand_score.total)
+        logger.info("Hand %d over, scores %s", self._hand_number, self.scores)
+        return result
 
     def _check_winner(self) -> None:
         """End the game if a player has won."""
