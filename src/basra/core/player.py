@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from basra.cards import Card
+from basra.core.cards import Card
 
 
 class Player:

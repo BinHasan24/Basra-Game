@@ -15,10 +15,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from basra.capture import Capture, CaptureRules
-from basra.cards import Card, Deck
-from basra.player import Player
-from basra.scoring import WINNING_SCORE, HandResult, HandScorer
+from basra.core.capture import Capture, CaptureRules
+from basra.core.cards import Card, Deck
+from basra.core.player import Player
+from basra.core.scoring import WINNING_SCORE, HandResult, HandScorer
 
 logger: logging.Logger = logging.getLogger(__name__)
 

@@ -7,10 +7,10 @@ from collections.abc import Sequence
 
 import pytest
 
-from basra.cards import Card
+from basra.core.cards import Card
 from basra.console import ConsoleApp
-from basra.game import BasraGame, IllegalMoveError, Phase, TurnResult
-from basra.scoring import HandResult, HandScore, HandScorer
+from basra.core.game import BasraGame, IllegalMoveError, Phase, TurnResult
+from basra.core.scoring import HandResult, HandScore, HandScorer
 from conftest import StackedRandom, cards
 
 

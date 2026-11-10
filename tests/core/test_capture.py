@@ -7,8 +7,8 @@ import random
 
 import pytest
 
-from basra.capture import Capture, CaptureRules, best_sum_groups
-from basra.cards import Card
+from basra.core.capture import Capture, CaptureRules, best_sum_groups
+from basra.core.cards import Card
 from conftest import cards
 
 RULES: CaptureRules = CaptureRules()

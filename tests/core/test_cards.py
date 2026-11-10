@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from basra.cards import Card, Deck, Rank, Suit, full_deck
+from basra.core.cards import Card, Deck, Rank, Suit, full_deck
 
 
 def test_full_deck_has_52_different_cards() -> None:

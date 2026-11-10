@@ -20,8 +20,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 
-from basra.cards import Card, Rank
-from basra.scoring import card_points
+from basra.core.cards import Card, Rank
+from basra.core.scoring import card_points
 
 SEVEN_OF_DIAMONDS_BASRA_LIMIT: int = 10
 

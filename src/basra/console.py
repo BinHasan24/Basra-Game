@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from basra.capture import Capture
-from basra.cards import Card
-from basra.game import BasraGame, Phase, TurnResult
-from basra.player import Player
-from basra.scoring import HandResult
+from basra.core.capture import Capture
+from basra.core.cards import Card
+from basra.core.game import BasraGame, Phase, TurnResult
+from basra.core.player import Player
+from basra.core.scoring import HandResult
 
 
 class ConsoleApp:

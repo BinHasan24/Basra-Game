@@ -7,7 +7,7 @@ import logging
 import random
 
 from basra.console import ConsoleApp
-from basra.game import BasraGame
+from basra.core.game import BasraGame
 
 
 def main() -> None:

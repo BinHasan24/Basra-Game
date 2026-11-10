@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from basra.cards import Card, full_deck
-from basra.scoring import HandResult, HandScorer, card_points, cards_points
+from basra.core.cards import Card, full_deck
+from basra.core.scoring import HandResult, HandScorer, card_points, cards_points
 from conftest import cards
 
 

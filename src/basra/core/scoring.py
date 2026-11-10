@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from basra.cards import TEN_OF_DIAMONDS, TWO_OF_CLUBS, Card, Rank
+from basra.core.cards import TEN_OF_DIAMONDS, TWO_OF_CLUBS, Card, Rank
 
 MOST_CARDS_BONUS: int = 30
 BASRA_POINTS: int = 10

@@ -6,7 +6,7 @@ import random
 from collections.abc import MutableSequence, Sequence
 from typing import Any
 
-from basra.cards import Card, full_deck
+from basra.core.cards import Card, full_deck
 
 
 def cards(text: str) -> list[Card]:
