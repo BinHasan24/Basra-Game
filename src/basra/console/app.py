@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from basra.core.capture import Capture
 from basra.core.cards import Card
+from basra.core.constants import ROUNDS_PER_HAND
 from basra.core.game import BasraGame, Phase, TurnResult
 from basra.core.player import Player
 from basra.core.scoring import HandResult
@@ -54,7 +55,7 @@ class ConsoleApp:
         game: BasraGame = self._game
         self._write("")
         self._write(
-            f"Hand {game.hand_number}, round {game.round_number}/6"
+            f"Hand {game.hand_number}, round {game.round_number}/{ROUNDS_PER_HAND}"
             f" | deck {game.deck_size} | {self._scores_text()}"
         )
         self._write(f"Table: {self._cards_text(game.table) or '(empty)'}")

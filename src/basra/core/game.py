@@ -17,14 +17,23 @@ from enum import Enum, auto
 
 from basra.core.capture import Capture, CaptureRules
 from basra.core.cards import Card, Deck
+from basra.core.constants import CARDS_PER_DEAL, PLAYER_COUNT, TABLE_CARDS_AT_DEAL, WINNING_SCORE
 from basra.core.player import Player
-from basra.core.scoring import WINNING_SCORE, HandResult, HandScorer
+from basra.core.scoring import HandResult, HandScorer
 
 logger: logging.Logger = logging.getLogger(__name__)
 
-CARDS_PER_DEAL: int = 4
-TABLE_CARDS: int = 4
-PLAYER_COUNT: int = 2
+
+def other_seat(seat: int) -> int:
+    """Return the seat of the other player.
+
+    Args:
+        seat: A seat, 0 or 1.
+
+    Returns:
+        The other seat.
+    """
+    return (seat + 1) % PLAYER_COUNT
 
 
 class Phase(Enum):
@@ -100,7 +109,7 @@ class BasraGame:
         self._dealer: int = first_dealer
         self._deck: Deck = Deck(rng=self._rng)
         self._table: list[Card] = []
-        self._current: int = 1 - first_dealer
+        self._current: int = other_seat(first_dealer)
         self._last_capturer: int | None = None
         self._round_number: int = 0
         self._hand_number: int = 0
@@ -218,7 +227,7 @@ class BasraGame:
             " BASRA" if capture.is_basra else "",
         )
 
-        self._current = 1 - seat
+        self._current = other_seat(seat)
         if any(p.hand for p in self._players):
             return TurnResult(seat=seat, capture=capture)
         if self._deck:
@@ -234,7 +243,7 @@ class BasraGame:
         """
         if self._phase is not Phase.HAND_OVER:
             raise IllegalMoveError(f"Cannot start a new hand now: {self._phase.name}")
-        self._dealer = 1 - self._dealer
+        self._dealer = other_seat(self._dealer)
         self._start_hand()
 
     # --- Internals ---------------------------------------------------------
@@ -262,7 +271,7 @@ class BasraGame:
         self._round_number = 0
         for player in self._players:
             player.reset_for_new_hand()
-        self._current = 1 - self._dealer
+        self._current = other_seat(self._dealer)
         self._deal_round()
         self._deal_table()
         self._phase = Phase.PLAYING
@@ -276,13 +285,12 @@ class BasraGame:
     def _deal_round(self) -> None:
         """Deal 4 cards to each player, starting with the player after the dealer."""
         self._round_number += 1
-        for offset in (1, 0):
-            seat: int = (self._dealer + offset) % PLAYER_COUNT
+        for seat in (other_seat(self._dealer), self._dealer):
             self._players[seat].receive(self._deck.draw_many(CARDS_PER_DEAL))
 
     def _deal_table(self) -> None:
         """Deal 4 cards face up. A jack or the 7♦ goes back into the middle of the deck."""
-        while len(self._table) < TABLE_CARDS:
+        while len(self._table) < TABLE_CARDS_AT_DEAL:
             card: Card = self._deck.draw()
             if card.is_jack or card.is_seven_of_diamonds:
                 self._deck.insert_middle(card)

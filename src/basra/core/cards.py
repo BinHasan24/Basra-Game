@@ -116,10 +116,10 @@ class Card:
             ValueError: If the text is not a valid card.
         """
         cleaned: str = text.strip().upper()
-        if len(cleaned) < 2:
+        rank_text: str = cleaned[:-1]  # everything before the last character
+        suit_text: str = cleaned[-1:]  # the last character
+        if not rank_text:
             raise ValueError(f"Not a card: {text!r}")
-        rank_text: str = cleaned[:-1]
-        suit_text: str = cleaned[-1]
         suit: Suit | None = _SUIT_LETTERS.get(suit_text) or _SUIT_SYMBOLS.get(suit_text)
         if suit is None:
             raise ValueError(f"Unknown suit in {text!r}")

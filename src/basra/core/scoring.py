@@ -18,20 +18,27 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from basra.core.cards import TEN_OF_DIAMONDS, TWO_OF_CLUBS, Card, Rank
-
-MOST_CARDS_BONUS: int = 30
-BASRA_POINTS: int = 10
-WINNING_SCORE: int = 101
+from basra.core.constants import (
+    ACE_POINTS,
+    BASRA_POINTS,
+    JACK_POINTS,
+    MOST_CARDS_BONUS,
+    PLAYER_COUNT,
+    TEN_OF_DIAMONDS_POINTS,
+    TWO_OF_CLUBS_POINTS,
+)
 
 
 def card_points(card: Card) -> int:
     """Points a single captured card is worth (0 for most cards)."""
     if card == TEN_OF_DIAMONDS:
-        return 3
+        return TEN_OF_DIAMONDS_POINTS
     if card == TWO_OF_CLUBS:
-        return 2
-    if card.rank in (Rank.JACK, Rank.ACE):
-        return 1
+        return TWO_OF_CLUBS_POINTS
+    if card.rank is Rank.JACK:
+        return JACK_POINTS
+    if card.rank is Rank.ACE:
+        return ACE_POINTS
     return 0
 
 
@@ -100,7 +107,7 @@ class HandScorer:
         Returns:
             The scores of both players and the bonus to carry into the next hand.
         """
-        if len(piles) != 2 or len(basra_counts) != 2:
+        if len(piles) != PLAYER_COUNT or len(basra_counts) != PLAYER_COUNT:
             raise ValueError("Basra scoring is defined for exactly two players")
 
         bonus: int = MOST_CARDS_BONUS + carried_bonus
@@ -118,7 +125,7 @@ class HandScorer:
                 basra_count=basra_counts[seat],
                 most_cards_points=bonus if seat == bonus_winner else 0,
             )
-            for seat in range(2)
+            for seat in range(PLAYER_COUNT)
         )
         next_carry: int = bonus if bonus_winner is None else 0
         return HandResult(scores=scores, carried_bonus=next_carry)

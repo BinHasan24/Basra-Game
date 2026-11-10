@@ -21,9 +21,8 @@ from dataclasses import dataclass
 from functools import cache
 
 from basra.core.cards import Card, Rank
+from basra.core.constants import SEVEN_OF_DIAMONDS_BASRA_LIMIT
 from basra.core.scoring import card_points
-
-SEVEN_OF_DIAMONDS_BASRA_LIMIT: int = 10
 
 
 @dataclass(frozen=True, slots=True)
