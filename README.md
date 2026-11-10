@@ -92,7 +92,48 @@ Basra has many local variants. This game makes these choices:
 
 ## How to run
 
-Instructions will be added with the first playable version. The game needs Python 3.14.
+The game needs Python 3.14. It has no other dependencies yet.
+
+```bash
+git clone https://github.com/BinHasan24/Basra-Game.git
+cd Basra-Game
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+```
+
+Play a two-player game in the terminal:
+
+```bash
+python -m basra
+python -m basra --names Ali Sara --seed 42   # player names and a repeatable deal
+python -m basra --log INFO                   # show the game log
+```
+
+The terminal version is temporary. The graphical interface comes next.
+
+Run the tests:
+
+```bash
+pytest
+```
+
+## Project structure
+
+```
+src/basra/
+├── cards.py      # Card, Rank, Suit, Deck
+├── capture.py    # Capture rules: matching, adding up, jack, 7♦, basra
+├── scoring.py    # End-of-hand scoring and the carried most-cards bonus
+├── player.py     # A player's hand, captured pile and score
+├── game.py       # BasraGame: dealing, turns, rounds, hands, end of game
+├── console.py    # Text interface (uses only the public game API)
+└── __main__.py   # python -m basra
+tests/            # pytest tests for every module
+```
+
+The game logic has no input or output of its own. Any interface (terminal, GUI or a bot)
+reads the game state and calls `play_card`, so the same engine will serve every game mode.
 
 ## Credits
 
