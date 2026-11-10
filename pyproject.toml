@@ -11,7 +11,7 @@ requires-python = ">=3.14"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.11", "mypy>=1.15"]
 
 [project.scripts]
 basra = "basra.__main__:main"
@@ -22,3 +22,57 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # import order
+    "N",       # PEP 8 naming
+    "UP",      # modern Python syntax
+    "B",       # likely bugs
+    "SIM",     # simpler code
+    "C4",      # comprehensions
+    "RET",     # return statements
+    "D",       # docstrings
+    "ANN",     # type annotations
+    "PL",      # pylint checks
+    "PT",      # pytest style
+    "ERA",     # commented-out code
+    "T20",     # print
+    "RUF",     # ruff's own checks
+]
+# Google style documents __init__ arguments in the class docstring, not in __init__.
+ignore = ["D107"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pylint]
+max-args = 4  # docs/CODING_STANDARDS.md: at most 4 parameters per function
+
+[tool.ruff.lint.per-file-ignores]
+# Test names describe the behaviour, so test functions need no docstring,
+# and literal values are the point of an assertion.
+"tests/**" = ["D103", "PLR2004"]
+# The entry point is the only place allowed to print.
+"src/basra/__main__.py" = ["T201"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+mypy_path = ["src", "tests"]
+explicit_package_bases = true
+files = ["src", "tests"]
+
+[tool.coverage.run]
+source = ["basra"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
