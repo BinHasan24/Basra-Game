@@ -7,8 +7,9 @@ import random
 
 import pytest
 
-from basra.core.capture import Capture, best_sum_groups, find_capture
-from basra.core.cards import Card
+from basra.core.capture import Capture, find_capture
+from basra.core.cards import Card, full_deck
+from basra.core.scoring import card_points
 from helpers import cards
 
 
@@ -102,31 +103,72 @@ def test_captured_cards_keep_table_order() -> None:
     assert capture.captured == tuple(cards("6c 4d 10h"))
 
 
-def _brute_force_best(values: tuple[int, ...], target: int) -> int:
-    """Most items coverable by disjoint groups summing to ``target`` (slow but obvious)."""
-    count: int = len(values)
-    groups: list[int] = [
-        mask
-        for mask in range(1, 1 << count)
-        if sum(values[i] for i in range(count) if mask >> i & 1) == target
+def test_six_on_three_three_two_four_takes_all_four_and_is_a_basra() -> None:
+    # 3+3 and 2+4 are separate groups, so both are taken.
+    capture: Capture = resolve("6s", "3h 3d 2c 4s")
+    assert capture.captured == tuple(cards("3h 3d 2c 4s"))
+    assert capture.is_basra
+
+
+def test_equal_captures_take_the_oldest_table_cards() -> None:
+    # 7 = A+2+4 or A+3+3: same count, same points. The 2 came before the 3s.
+    capture: Capture = resolve("7s", "Ah 2s 3c 3d 4s")
+    assert capture.captured == tuple(cards("Ah 2s 4s"))
+
+
+def test_equal_captures_depend_on_table_order() -> None:
+    # The same cards in another order: now the 3s are older than the 2.
+    capture: Capture = resolve("7s", "3c 3d Ah 2s 4s")
+    assert capture.captured == tuple(cards("3c 3d Ah"))
+
+
+def _brute_force_capture(card: Card, table_cards: list[Card]) -> tuple[Card, ...]:
+    """The capture of a number card, by trying every choice (slow but obvious).
+
+    Lists every set of separate groups adding up to the card's value, and keeps the
+    largest, then the one with most points, then the one whose sorted table
+    positions come first (that is, the oldest cards).
+    """
+    target: int = card.number_value or 0
+    positions: list[int] = [
+        position
+        for position, table_card in enumerate(table_cards)
+        if table_card.is_number and (table_card.number_value or 0) <= target
     ]
-    best: int = 0
+    groups: list[frozenset[int]] = [
+        frozenset(combo)
+        for size in range(1, len(positions) + 1)
+        for combo in itertools.combinations(positions, size)
+        if sum(table_cards[i].number_value or 0 for i in combo) == target
+    ]
+    choices: list[frozenset[int]] = [frozenset()]
     for size in range(1, len(groups) + 1):
         for combo in itertools.combinations(groups, size):
-            union: int = 0
-            for group in combo:
-                if union & group:
-                    break
-                union |= group
-            else:
-                best = max(best, union.bit_count())
-    return best
+            union: frozenset[int] = frozenset().union(*combo)
+            if len(union) == sum(len(group) for group in combo):  # groups are separate
+                choices.append(union)
+
+    def rank(choice: frozenset[int]) -> tuple[int, int, tuple[int, ...]]:
+        points: int = sum(card_points(table_cards[i]) for i in choice)
+        return (len(choice), points, tuple(-position for position in sorted(choice)))
+
+    best: frozenset[int] = max(choices, key=rank)
+    return tuple(table_cards[i] for i in sorted(best))
 
 
-@pytest.mark.parametrize("seed", range(150))
-def test_search_matches_brute_force(seed: int) -> None:
+@pytest.mark.parametrize("seed", range(300))
+def test_number_card_capture_matches_brute_force(seed: int) -> None:
     rng: random.Random = random.Random(seed)
-    values: tuple[int, ...] = tuple(rng.randint(1, 10) for _ in range(rng.randint(0, 7)))
-    target: int = rng.randint(1, 10)
-    chosen: frozenset[int] = best_sum_groups(values, (0,) * len(values), target)
-    assert len(chosen) == _brute_force_best(values, target)
+    deck: list[Card] = full_deck()
+    rng.shuffle(deck)
+    # The 7♦ sweeps the table instead of adding up; it has its own tests.
+    card: Card = next(
+        candidate
+        for candidate in deck
+        if candidate.is_number and not candidate.is_seven_of_diamonds
+    )
+    table_cards: list[Card] = [table_card for table_card in deck if table_card != card][
+        : rng.randint(1, 8)
+    ]
+    expected: tuple[Card, ...] = _brute_force_capture(card, table_cards)
+    assert find_capture(card, table_cards).captured == expected
