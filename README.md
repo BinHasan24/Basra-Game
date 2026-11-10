@@ -101,7 +101,7 @@ Basra has many local variants. This game makes these choices:
 
 ## How to run
 
-The game needs Python 3.14. It has no other dependencies yet.
+The game needs Python 3.14.
 
 ```bash
 git clone https://github.com/BinHasan24/Basra-Game.git
@@ -111,38 +111,29 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
-Play a two-player game in the terminal:
+The graphical interface is not ready yet. Until it is, `python -m basra` starts a text
+version for two players at one terminal. It is a developer tool for trying the game engine.
 
 ```bash
 python -m basra
 python -m basra --names Ali Sara --seed 42   # player names and a repeatable deal
-python -m basra --log INFO                   # show the game log
+python -m basra --log INFO                   # also show the game log
 ```
 
-The terminal version is temporary. The graphical interface comes next.
+## Development
 
-Run the tests:
+Before every commit, run the four checks. All of them must pass:
 
 ```bash
-pytest
+ruff format .
+ruff check .
+mypy src
+pytest --cov=basra
 ```
 
-## Project structure
-
-```
-src/basra/
-├── cards.py      # Card, Rank, Suit, Deck
-├── capture.py    # Capture rules: matching, adding up, jack, 7♦, basra
-├── scoring.py    # End-of-hand scoring and the carried most-cards bonus
-├── player.py     # A player's hand, captured pile and score
-├── game.py       # BasraGame: dealing, turns, rounds, hands, end of game
-├── console.py    # Text interface (uses only the public game API)
-└── __main__.py   # python -m basra
-tests/            # pytest tests for every module
-```
-
-The game logic has no input or output of its own. Any interface (terminal, GUI or a bot)
-reads the game state and calls `play_card`, so the same engine will serve every game mode.
+The code is organised in `src/basra/core/` (the game engine) and `src/basra/console/`
+(the text version). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module,
+and [docs/DECISIONS.md](docs/DECISIONS.md) for why it is built this way.
 
 ## Credits
 
