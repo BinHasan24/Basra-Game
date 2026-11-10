@@ -15,11 +15,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
 
-from basra.core.capture import Capture, CaptureRules
+from basra.core.capture import Capture, find_capture
 from basra.core.cards import Card, Deck
 from basra.core.constants import CARDS_PER_DEAL, PLAYER_COUNT, TABLE_CARDS_AT_DEAL, WINNING_SCORE
 from basra.core.player import Player
-from basra.core.scoring import HandResult, HandScorer
+from basra.core.scoring import HandResult, score_hand
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -34,6 +34,24 @@ def other_seat(seat: int) -> int:
         The other seat.
     """
     return (seat + 1) % PLAYER_COUNT
+
+
+def find_winner(scores: Sequence[int]) -> int | None:
+    """Decide whether the game is over, from the scores after a hand.
+
+    The first player to reach the winning score wins. If both reach it in the same
+    hand, the higher score wins. If the scores are equal, another hand is played.
+
+    Args:
+        scores: Both players' game totals, in seat order.
+
+    Returns:
+        The winning seat, or ``None`` if the game goes on.
+    """
+    first, second = scores
+    if max(first, second) < WINNING_SCORE or first == second:
+        return None
+    return 0 if first > second else 1
 
 
 class Phase(Enum):
@@ -85,8 +103,6 @@ class BasraGame:
         player_names: The names of the two players, in seat order.
         rng: Random generator for shuffling. Pass ``random.Random(seed)`` to make a
             game reproducible.
-        rules: The capture rules. Replace to play a rule variant.
-        scorer: The hand scorer. Replace to change the scoring.
         first_dealer: The seat that deals the first hand. The other seat plays first.
     """
 
@@ -94,8 +110,6 @@ class BasraGame:
         self,
         player_names: Sequence[str] = ("Player 1", "Player 2"),
         rng: random.Random | None = None,
-        rules: CaptureRules | None = None,
-        scorer: HandScorer | None = None,
         first_dealer: int = 0,
     ) -> None:
         if len(player_names) != PLAYER_COUNT:
@@ -104,8 +118,6 @@ class BasraGame:
             raise ValueError("first_dealer must be 0 or 1")
         self._players: tuple[Player, ...] = tuple(Player(name) for name in player_names)
         self._rng: random.Random = rng if rng is not None else random.Random()
-        self._rules: CaptureRules = rules if rules is not None else CaptureRules()
-        self._scorer: HandScorer = scorer if scorer is not None else HandScorer()
         self._dealer: int = first_dealer
         self._deck: Deck = Deck(rng=self._rng)
         self._table: list[Card] = []
@@ -201,7 +213,7 @@ class BasraGame:
 
     def preview_capture(self, card: Card) -> Capture:
         """Show what playing ``card`` would capture, without playing it."""
-        return self._rules.resolve(card, self._table)
+        return find_capture(card, self._table)
 
     def play_card(self, card: Card) -> TurnResult:
         """Play a card from the current player's hand.
@@ -217,7 +229,7 @@ class BasraGame:
 
         seat: int = self._current
         player.remove_from_hand(card)
-        capture: Capture = self._rules.resolve(card, self._table)
+        capture: Capture = find_capture(card, self._table)
         self._apply_capture(seat, capture)
         logger.debug(
             "%s plays %s, captures [%s]%s",
@@ -305,7 +317,7 @@ class BasraGame:
             self._players[leftover_seat].collect(leftover)
         self._table = []
 
-        result: HandResult = self._scorer.score(
+        result: HandResult = score_hand(
             piles=[p.pile for p in self._players],
             basra_counts=[p.basra_count for p in self._players],
             carried_bonus=self._carried_bonus,
@@ -327,10 +339,9 @@ class BasraGame:
         )
 
     def _check_winner(self) -> None:
-        """End the game if a player has 101 or more and is strictly ahead."""
-        first, second = self.scores
-        if max(first, second) < WINNING_SCORE or first == second:
+        """End the game if a player has won."""
+        self._winner = find_winner(self.scores)
+        if self._winner is None:
             return
-        self._winner = 0 if first > second else 1
         self._phase = Phase.GAME_OVER
-        logger.info("%s wins %d to %d", self._players[self._winner].name, first, second)
+        logger.info("%s wins, scores %s", self._players[self._winner].name, self.scores)

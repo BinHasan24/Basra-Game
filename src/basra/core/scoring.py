@@ -88,44 +88,47 @@ class HandResult:
     carried_bonus: int
 
 
-class HandScorer:
-    """Scores a finished hand for two players, keeping track of the carried bonus."""
+def score_hand(
+    piles: Sequence[Sequence[Card]],
+    basra_counts: Sequence[int],
+    carried_bonus: int = 0,
+) -> HandResult:
+    """Score one finished hand.
 
-    def score(
-        self,
-        piles: Sequence[Sequence[Card]],
-        basra_counts: Sequence[int],
-        carried_bonus: int = 0,
-    ) -> HandResult:
-        """Score one hand.
+    Args:
+        piles: The captured cards of each player, in seat order.
+        basra_counts: How many basras each player made, in seat order.
+        carried_bonus: Most-cards points carried over from earlier tied hands.
 
-        Args:
-            piles: The captured cards of each player, in seat order.
-            basra_counts: How many basras each player made, in seat order.
-            carried_bonus: Most-cards points carried over from earlier tied hands.
+    Returns:
+        The scores of both players and the bonus to carry into the next hand.
 
-        Returns:
-            The scores of both players and the bonus to carry into the next hand.
-        """
-        if len(piles) != PLAYER_COUNT or len(basra_counts) != PLAYER_COUNT:
-            raise ValueError("Basra scoring is defined for exactly two players")
+    Raises:
+        ValueError: If there are not exactly two piles and two basra counts.
+    """
+    if len(piles) != PLAYER_COUNT or len(basra_counts) != PLAYER_COUNT:
+        raise ValueError("Basra scoring is defined for exactly two players")
 
-        bonus: int = MOST_CARDS_BONUS + carried_bonus
-        counts: list[int] = [len(pile) for pile in piles]
-        bonus_winner: int | None = None
-        if counts[0] > counts[1]:
-            bonus_winner = 0
-        elif counts[1] > counts[0]:
-            bonus_winner = 1
-
-        scores: tuple[HandScore, ...] = tuple(
-            HandScore(
-                card_count=counts[seat],
-                card_points=cards_points(piles[seat]),
-                basra_count=basra_counts[seat],
-                most_cards_points=bonus if seat == bonus_winner else 0,
-            )
-            for seat in range(PLAYER_COUNT)
+    bonus: int = MOST_CARDS_BONUS + carried_bonus
+    bonus_seat: int | None = _seat_with_most_cards(piles)
+    scores: tuple[HandScore, ...] = tuple(
+        HandScore(
+            card_count=len(piles[seat]),
+            card_points=cards_points(piles[seat]),
+            basra_count=basra_counts[seat],
+            most_cards_points=bonus if seat == bonus_seat else 0,
         )
-        next_carry: int = bonus if bonus_winner is None else 0
-        return HandResult(scores=scores, carried_bonus=next_carry)
+        for seat in range(PLAYER_COUNT)
+    )
+    # A tie gives the bonus to nobody; it is added to the next hand's bonus instead.
+    next_carried_bonus: int = bonus if bonus_seat is None else 0
+    return HandResult(scores=scores, carried_bonus=next_carried_bonus)
+
+
+def _seat_with_most_cards(piles: Sequence[Sequence[Card]]) -> int | None:
+    """Return the seat that captured more cards, or ``None`` if the counts are tied."""
+    first_count: int = len(piles[0])
+    second_count: int = len(piles[1])
+    if first_count == second_count:
+        return None
+    return 0 if first_count > second_count else 1

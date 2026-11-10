@@ -7,16 +7,14 @@ import random
 
 import pytest
 
-from basra.core.capture import Capture, CaptureRules, best_sum_groups
+from basra.core.capture import Capture, best_sum_groups, find_capture
 from basra.core.cards import Card
 from helpers import cards
-
-RULES: CaptureRules = CaptureRules()
 
 
 def resolve(card: str, table: str) -> Capture:
     """Play ``card`` onto ``table``, both given as text."""
-    return RULES.resolve(Card.parse(card), cards(table))
+    return find_capture(Card.parse(card), cards(table))
 
 
 def test_readme_example() -> None:

@@ -3,19 +3,12 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
 
 import pytest
 
 from basra.core.cards import Card
-from basra.core.game import BasraGame, IllegalMoveError, Phase, TurnResult
-from basra.core.scoring import HandResult, HandScore, HandScorer
+from basra.core.game import BasraGame, IllegalMoveError, Phase, TurnResult, find_winner
 from helpers import StackedRandom, cards
-
-
-def phase_of(game: BasraGame) -> Phase:
-    """Read the phase through a call, so the type checker does not assume it is fixed."""
-    return game.phase
 
 
 def play_hand(game: BasraGame) -> TurnResult:
@@ -109,43 +102,27 @@ def test_cannot_start_next_hand_while_playing() -> None:
         game.start_next_hand()
 
 
-class FixedScorer(HandScorer):
-    """A scorer that gives preset totals, to test the end of the game."""
-
-    def __init__(self, totals: Sequence[tuple[int, int]]) -> None:
-        self._totals: list[tuple[int, int]] = list(totals)
-
-    def score(
-        self,
-        piles: Sequence[Sequence[Card]],
-        basra_counts: Sequence[int],
-        carried_bonus: int = 0,
-    ) -> HandResult:
-        """Return the next preset totals as card points."""
-        first, second = self._totals.pop(0)
-        return HandResult(
-            scores=(HandScore(0, first, 0, 0), HandScore(0, second, 0, 0)),
-            carried_bonus=0,
-        )
-
-
-def test_equal_scores_over_101_play_another_hand() -> None:
-    game: BasraGame = BasraGame(rng=random.Random(5), scorer=FixedScorer([(101, 101), (5, 3)]))
-    play_hand(game)
-    assert game.phase is Phase.HAND_OVER
-    assert game.winner is None
-
-    game.start_next_hand()
-    play_hand(game)
-    assert phase_of(game) is Phase.GAME_OVER
-    assert game.winner is game.players[0]
-    assert game.scores == (106, 104)
+@pytest.mark.parametrize(
+    ("scores", "winner"),
+    [
+        ((0, 0), None),
+        ((100, 99), None),
+        ((101, 50), 0),
+        ((60, 120), 1),
+        ((110, 105), 0),
+        ((101, 101), None),
+    ],
+)
+def test_find_winner(scores: tuple[int, int], winner: int | None) -> None:
+    assert find_winner(scores) == winner
 
 
 def test_no_moves_after_game_over() -> None:
-    game: BasraGame = BasraGame(rng=random.Random(6), scorer=FixedScorer([(0, 120)]))
-    play_hand(game)
-    assert game.winner is game.players[1]
+    game: BasraGame = BasraGame(rng=random.Random(6))
+    while game.phase is not Phase.GAME_OVER:
+        if game.phase is Phase.HAND_OVER:
+            game.start_next_hand()
+        game.play_card(game.legal_cards()[0])
     assert game.legal_cards() == ()
     with pytest.raises(IllegalMoveError):
         game.play_card(Card.parse("2c"))

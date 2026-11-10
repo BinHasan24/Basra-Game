@@ -46,68 +46,69 @@ class Capture:
         return bool(self.captured)
 
 
-class CaptureRules:
-    """Works out the capture for a card played onto a table.
+def find_capture(card: Card, table_cards: Sequence[Card]) -> Capture:
+    """Find what playing ``card`` onto the table captures.
 
-    The class holds no state. It is a class so that a different rule variant can
-    replace it by subclassing and overriding single methods.
+    Args:
+        card: The card being played.
+        table_cards: The cards lying face up on the table, oldest first.
+
+    Returns:
+        The capture. If ``captured`` is empty, the card stays on the table.
     """
+    if not table_cards:
+        return Capture(card, ())
+    if card.is_jack:
+        return _capture_with_jack(card, table_cards)
+    if card.is_seven_of_diamonds:
+        return _capture_with_seven_of_diamonds(card, table_cards)
+    if card.rank in (Rank.QUEEN, Rank.KING):
+        return _capture_with_face_card(card, table_cards)
+    return _capture_with_number_card(card, table_cards)
 
-    def resolve(self, card: Card, table: Sequence[Card]) -> Capture:
-        """Return the capture made by playing ``card`` onto ``table``.
 
-        Args:
-            card: The card being played.
-            table: The cards lying face up on the table.
+def _capture_with_jack(card: Card, table_cards: Sequence[Card]) -> Capture:
+    """A jack sweeps the table but never makes a basra."""
+    return Capture(card, tuple(table_cards), is_basra=False)
 
-        Returns:
-            The capture. If ``captured`` is empty, the card stays on the table.
-        """
-        if not table:
-            return Capture(card, ())
-        if card.is_jack:
-            return self._resolve_jack(card, table)
-        if card.is_seven_of_diamonds:
-            return self._resolve_seven_of_diamonds(card, table)
-        if card.rank in (Rank.QUEEN, Rank.KING):
-            return self._resolve_face_card(card, table)
-        return self._resolve_number_card(card, table)
 
-    def _resolve_jack(self, card: Card, table: Sequence[Card]) -> Capture:
-        """A jack sweeps the table but never makes a basra."""
-        return Capture(card, tuple(table), is_basra=False)
+def _capture_with_seven_of_diamonds(card: Card, table_cards: Sequence[Card]) -> Capture:
+    """The 7♦ sweeps the table. Basra only if the table was small number cards."""
+    has_only_numbers: bool = all(table_card.is_number for table_card in table_cards)
+    total: int = sum(table_card.number_value or 0 for table_card in table_cards)
+    is_basra: bool = has_only_numbers and total <= SEVEN_OF_DIAMONDS_BASRA_LIMIT
+    return Capture(card, tuple(table_cards), is_basra=is_basra)
 
-    def _resolve_seven_of_diamonds(self, card: Card, table: Sequence[Card]) -> Capture:
-        """The 7♦ sweeps the table. Basra only if the table was small number cards."""
-        only_numbers: bool = all(table_card.is_number for table_card in table)
-        total: int = sum(table_card.number_value or 0 for table_card in table)
-        is_basra: bool = only_numbers and total <= SEVEN_OF_DIAMONDS_BASRA_LIMIT
-        return Capture(card, tuple(table), is_basra=is_basra)
 
-    def _resolve_face_card(self, card: Card, table: Sequence[Card]) -> Capture:
-        """A queen or a king captures only cards of its own rank."""
-        captured: tuple[Card, ...] = tuple(t for t in table if t.rank is card.rank)
-        return Capture(card, captured, is_basra=self._clears(captured, table))
+def _capture_with_face_card(card: Card, table_cards: Sequence[Card]) -> Capture:
+    """A queen or a king captures only cards of its own rank."""
+    captured: tuple[Card, ...] = tuple(
+        table_card for table_card in table_cards if table_card.rank is card.rank
+    )
+    return Capture(card, captured, is_basra=_clears_table(captured, table_cards))
 
-    def _resolve_number_card(self, card: Card, table: Sequence[Card]) -> Capture:
-        """A number card captures the most cards it can by matching and adding up."""
-        target: int = card.number_value or 0
-        candidates: list[int] = [
-            index
-            for index, table_card in enumerate(table)
-            if table_card.is_number and (table_card.number_value or 0) <= target
-        ]
-        values: tuple[int, ...] = tuple(table[i].number_value or 0 for i in candidates)
-        weights: tuple[int, ...] = tuple(card_points(table[i]) for i in candidates)
-        chosen: frozenset[int] = best_sum_groups(values, weights, target)
-        taken: set[int] = {candidates[position] for position in chosen}
-        captured: tuple[Card, ...] = tuple(t for i, t in enumerate(table) if i in taken)
-        return Capture(card, captured, is_basra=self._clears(captured, table))
 
-    @staticmethod
-    def _clears(captured: Sequence[Card], table: Sequence[Card]) -> bool:
-        """True if the capture took every card on a non-empty table."""
-        return bool(captured) and len(captured) == len(table)
+def _capture_with_number_card(card: Card, table_cards: Sequence[Card]) -> Capture:
+    """A number card captures the most cards it can by matching and adding up."""
+    target: int = card.number_value or 0
+    candidates: list[int] = [
+        index
+        for index, table_card in enumerate(table_cards)
+        if table_card.is_number and (table_card.number_value or 0) <= target
+    ]
+    values: tuple[int, ...] = tuple(table_cards[i].number_value or 0 for i in candidates)
+    weights: tuple[int, ...] = tuple(card_points(table_cards[i]) for i in candidates)
+    chosen: frozenset[int] = best_sum_groups(values, weights, target)
+    taken: set[int] = {candidates[position] for position in chosen}
+    captured: tuple[Card, ...] = tuple(
+        table_card for index, table_card in enumerate(table_cards) if index in taken
+    )
+    return Capture(card, captured, is_basra=_clears_table(captured, table_cards))
+
+
+def _clears_table(captured: Sequence[Card], table_cards: Sequence[Card]) -> bool:
+    """True if the capture took every card on a non-empty table."""
+    return bool(captured) and len(captured) == len(table_cards)
 
 
 def best_sum_groups(
