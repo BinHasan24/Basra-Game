@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 from basra.core.capture import Capture, find_capture
-from basra.core.cards import Card, Deck
+from basra.core.cards import Card, Deck, cards_text
 from basra.core.constants import CARDS_PER_DEAL, PLAYER_COUNT, TABLE_CARDS_AT_DEAL, WINNING_SCORE
 from basra.core.player import Player
 from basra.core.scoring import HandResult, score_hand
@@ -243,13 +243,7 @@ class BasraGame:
         player.remove_from_hand(card)
         capture: Capture = find_capture(card, self._table)
         self._apply_capture(seat, capture)
-        logger.debug(
-            "%s plays %s, captures [%s]%s",
-            player.name,
-            card,
-            " ".join(map(str, capture.captured)),
-            " BASRA" if capture.is_basra else "",
-        )
+        self._log_capture(player.name, capture)
 
         self._current = other_seat(seat)
         if any(player.hand for player in self._players):
@@ -285,6 +279,18 @@ class BasraGame:
             player.add_basra()
         self._last_capturer = seat
 
+    @staticmethod
+    def _log_capture(player_name: str, capture: Capture) -> None:
+        """Log a played card as a game event."""
+        if not capture.captures_anything:
+            logger.info("%s plays %s to the table", player_name, capture.card)
+            return
+        logger.info(
+            "%s plays %s and captures %s", player_name, capture.card, cards_text(capture.captured)
+        )
+        if capture.is_basra:
+            logger.info("%s makes a basra", player_name)
+
     def _start_hand(self) -> None:
         """Shuffle a full deck and deal the first round and the table."""
         self._hand_number += 1
@@ -296,21 +302,18 @@ class BasraGame:
         for player in self._players:
             player.reset_for_new_hand()
         self._current = other_seat(self._dealer)
+        logger.info("Hand %d: %s deals", self._hand_number, self._players[self._dealer].name)
         self._deal_round()
         self._deal_table()
+        logger.info("Table: %s", cards_text(self._table))
         self._phase = Phase.PLAYING
-        logger.info(
-            "Hand %d: %s deals, table [%s]",
-            self._hand_number,
-            self._players[self._dealer].name,
-            " ".join(map(str, self._table)),
-        )
 
     def _deal_round(self) -> None:
         """Deal 4 cards to each player, starting with the player after the dealer."""
         self._round_number += 1
         for seat in (other_seat(self._dealer), self._dealer):
             self._players[seat].receive(self._deck.draw_many(CARDS_PER_DEAL))
+        logger.info("Round %d of hand %d dealt", self._round_number, self._hand_number)
 
     def _deal_table(self) -> None:
         """Deal 4 cards face up. A jack or the 7♦ goes back into the middle of the deck."""
@@ -350,6 +353,11 @@ class BasraGame:
         if not leftover or self._last_capturer is None:
             return None
         self._players[self._last_capturer].collect(leftover)
+        logger.info(
+            "%s gets the last table cards: %s",
+            self._players[self._last_capturer].name,
+            cards_text(leftover),
+        )
         return self._last_capturer
 
     def _score_hand(self) -> HandResult:
@@ -363,7 +371,14 @@ class BasraGame:
         self._carried_bonus = result.carried_bonus
         for player, hand_score in zip(self._players, result.scores, strict=True):
             player.add_score(hand_score.total)
-        logger.info("Hand %d over, scores %s", self._hand_number, self.scores)
+        logger.info(
+            "Hand %d scored: %s this hand, game scores %s",
+            self._hand_number,
+            tuple(hand_score.total for hand_score in result.scores),
+            self.scores,
+        )
+        if result.carried_bonus:
+            logger.info("Cards tied: %d points carry over", result.carried_bonus)
         return result
 
     def _check_winner(self) -> None:

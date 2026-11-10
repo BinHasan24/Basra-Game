@@ -7,6 +7,7 @@ its rank, its suit and, for number cards, the value used when adding up.
 from __future__ import annotations
 
 import random
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -144,6 +145,18 @@ _SUIT_SYMBOLS: dict[str, Suit] = {suit.value: suit for suit in Suit}
 SEVEN_OF_DIAMONDS: Card = Card(Rank.SEVEN, Suit.DIAMONDS)
 TWO_OF_CLUBS: Card = Card(Rank.TWO, Suit.CLUBS)
 TEN_OF_DIAMONDS: Card = Card(Rank.TEN, Suit.DIAMONDS)
+
+
+def cards_text(cards: Iterable[Card]) -> str:
+    """Write cards as short text separated by spaces, e.g. ``"10♦ 4♣ Q♠"``.
+
+    Args:
+        cards: The cards to write.
+
+    Returns:
+        The text, or an empty string if there are no cards.
+    """
+    return " ".join(str(card) for card in cards)
 
 
 def full_deck() -> list[Card]:
