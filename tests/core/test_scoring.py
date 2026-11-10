@@ -7,7 +7,7 @@ from basra.core.scoring import HandResult, card_points, cards_points, score_hand
 from helpers import cards
 
 
-def test_card_points() -> None:
+def test_card_points_match_the_scoring_table() -> None:
     assert card_points(Card.parse("10d")) == 3
     assert card_points(Card.parse("2c")) == 2
     assert card_points(Card.parse("JS")) == 1
@@ -21,7 +21,7 @@ def test_whole_deck_is_worth_13_card_points() -> None:
     assert cards_points(full_deck()) == 13
 
 
-def test_most_cards_and_basras() -> None:
+def test_most_cards_wins_thirty_and_each_basra_ten() -> None:
     deck: list[Card] = full_deck()
     result: HandResult = score_hand([deck[:30], deck[30:]], [1, 2])
     first, second = result.scores
@@ -33,7 +33,7 @@ def test_most_cards_and_basras() -> None:
     assert result.carried_bonus == 0
 
 
-def test_tie_carries_the_bonus_and_it_grows() -> None:
+def test_tied_cards_carry_the_bonus_and_it_grows_with_each_tie() -> None:
     deck: list[Card] = full_deck()
     tied: HandResult = score_hand([deck[:26], deck[26:]], [0, 0])
     assert all(score.most_cards_points == 0 for score in tied.scores)
@@ -47,6 +47,6 @@ def test_tie_carries_the_bonus_and_it_grows() -> None:
     assert won.carried_bonus == 0
 
 
-def test_card_points_counted_from_pile() -> None:
+def test_hand_card_points_add_up_the_captured_pile() -> None:
     result: HandResult = score_hand([cards("10d 2c JS"), cards("5h")], [0, 0])
     assert result.scores[0].card_points == 6

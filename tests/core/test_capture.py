@@ -18,18 +18,22 @@ def resolve(card: str, table: str) -> Capture:
     return find_capture(Card.parse(card), cards(table))
 
 
-def test_readme_example() -> None:
+def test_readme_example_ten_takes_ten_and_four_plus_six_but_not_the_queen() -> None:
     capture: Capture = resolve("10s", "10h 4d 6c QS")
     assert capture.captured == tuple(cards("10h 4d 6c"))
     assert not capture.is_basra
 
 
-def test_any_card_on_empty_table_stays() -> None:
-    for card in ("5h", "JS", "7d", "QC"):
-        assert not resolve(card, "").captures_anything
+def test_jack_on_empty_table_stays_on_table() -> None:
+    assert not resolve("JS", "").captures_anything
 
 
-def test_card_that_cannot_capture() -> None:
+@pytest.mark.parametrize("card", ["5h", "7d", "QC"])
+def test_any_card_on_empty_table_stays_on_table(card: str) -> None:
+    assert not resolve(card, "").captures_anything
+
+
+def test_card_that_matches_nothing_stays_on_table() -> None:
     assert not resolve("5s", "8h 9d").captures_anything
 
 
@@ -37,7 +41,7 @@ def test_matching_takes_every_card_of_the_rank() -> None:
     assert resolve("5s", "5h 5d 8c").captured == tuple(cards("5h 5d"))
 
 
-def test_clearing_the_table_is_a_basra() -> None:
+def test_capture_that_clears_the_table_is_a_basra() -> None:
     assert resolve("9s", "4h 5d").is_basra
 
 
@@ -48,6 +52,9 @@ def test_number_card_does_not_take_face_cards() -> None:
 
 def test_queen_takes_only_queens() -> None:
     assert resolve("QS", "QH 5D").captured == tuple(cards("QH"))
+
+
+def test_queen_that_clears_the_table_of_queens_is_a_basra() -> None:
     assert resolve("QS", "QH QD").is_basra
 
 
@@ -61,38 +68,39 @@ def test_jack_sweeps_but_is_never_a_basra() -> None:
     assert not capture.is_basra
 
 
-def test_seven_of_diamonds_basra_when_small_numbers() -> None:
-    capture: Capture = resolve("7d", "3h 4c 2s")
-    assert capture.captured == tuple(cards("3h 4c 2s"))
+@pytest.mark.parametrize("table", ["3h 4c 2s", "6h 4c"])
+def test_seven_of_diamonds_on_numbers_adding_up_to_ten_or_less_is_a_basra(table: str) -> None:
+    capture: Capture = resolve("7d", table)
+    assert capture.captured == tuple(cards(table))
     assert capture.is_basra
 
 
-def test_seven_of_diamonds_no_basra_when_total_over_ten() -> None:
+def test_seven_of_diamonds_on_numbers_over_ten_sweeps_without_basra() -> None:
     capture: Capture = resolve("7d", "5h 6c")
     assert capture.captured == tuple(cards("5h 6c"))
     assert not capture.is_basra
 
 
-def test_seven_of_diamonds_no_basra_with_face_card() -> None:
+def test_seven_of_diamonds_on_a_face_card_sweeps_without_basra() -> None:
     capture: Capture = resolve("7d", "3h KC")
     assert capture.captured == tuple(cards("3h KC"))
     assert not capture.is_basra
 
 
-def test_seven_of_diamonds_on_table_is_an_ordinary_seven() -> None:
+def test_seven_of_diamonds_left_on_table_counts_as_an_ordinary_seven() -> None:
     assert resolve("7h", "7d").is_basra
     assert resolve("4h", "7d 3c").captured == ()
     assert resolve("10h", "7d 3c").is_basra
 
 
-def test_takes_the_most_cards() -> None:
+def test_number_card_takes_the_most_cards_possible() -> None:
     # 6 = A+2+3 and 2+4, leaving one 3: five cards. 3+3 would only allow four.
     capture: Capture = resolve("6s", "Ah 2d 3c 3h 4d 2s")
     assert len(capture.captured) == 5
     assert Card.parse("3h") not in capture.captured
 
 
-def test_tie_prefers_scoring_cards() -> None:
+def test_equal_captures_take_the_one_with_more_points() -> None:
     # 5 = 2+3 either way: take the 2♣ (2 points) rather than the 2♦.
     capture: Capture = resolve("5s", "2d 3h 2c")
     assert capture.captured == tuple(cards("3h 2c"))

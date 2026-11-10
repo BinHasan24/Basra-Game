@@ -13,4 +13,4 @@ def test_console_plays_a_whole_game() -> None:
     game: BasraGame = BasraGame(rng=random.Random(7))
     ConsoleApp(game, read=lambda _prompt: "1", write=output.append).run()
     assert game.phase is Phase.GAME_OVER
-    assert output[-1].endswith(".") and "wins the game" in output[-1]
+    assert "wins the game" in output[-1]

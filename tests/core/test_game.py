@@ -32,23 +32,35 @@ def cards_taken(result: TurnResult) -> int:
     return len(result.capture.captured) + 1
 
 
-def test_first_deal() -> None:
-    seat1: list[Card] = cards("2h 3h 4h 5h")
-    seat0: list[Card] = cards("2s 3s 4s 5s")
-    table: list[Card] = cards("9c 8c 6c KC")
-    order: list[Card] = seat1 + seat0 + cards("JS") + table[:2] + cards("7d") + table[2:]
-    game: BasraGame = BasraGame(rng=StackedRandom(order), first_dealer=0)
+SEAT_1_CARDS: list[Card] = cards("2h 3h 4h 5h")
+SEAT_0_CARDS: list[Card] = cards("2s 3s 4s 5s")
+TABLE_CARDS: list[Card] = cards("9c 8c 6c KC")
 
-    assert game.view_for(1).hand == tuple(seat1)
-    assert game.view_for(0).hand == tuple(seat0)
-    assert game.table_cards == tuple(table)
-    assert game.deck_size == 40  # the jack and the 7♦ went back into the deck
-    assert game.current_seat == 1  # the player after the dealer starts
+
+def stacked_first_deal() -> BasraGame:
+    """A game whose table deal meets a jack and the 7♦ before the four table cards."""
+    order: list[Card] = (
+        SEAT_1_CARDS + SEAT_0_CARDS + cards("JS") + TABLE_CARDS[:2] + cards("7d") + TABLE_CARDS[2:]
+    )
+    return BasraGame(rng=StackedRandom(order), first_dealer=0)
+
+
+def test_first_deal_gives_four_cards_each_and_the_player_after_the_dealer_starts() -> None:
+    game: BasraGame = stacked_first_deal()
+    assert game.view_for(1).hand == tuple(SEAT_1_CARDS)
+    assert game.view_for(0).hand == tuple(SEAT_0_CARDS)
+    assert game.current_seat == 1
     assert game.round_number == 1
     assert game.phase is Phase.PLAYING
 
 
-def test_play_capture_and_alternate_turns() -> None:
+def test_first_deal_puts_jacks_and_the_seven_of_diamonds_back_into_the_deck() -> None:
+    game: BasraGame = stacked_first_deal()
+    assert game.table_cards == tuple(TABLE_CARDS)
+    assert game.deck_size == 40  # 52 - 8 in hands - 4 on the table: the J and 7♦ are back
+
+
+def test_turns_alternate_and_captured_cards_leave_the_table() -> None:
     order: list[Card] = cards("9h 3h 4h 5h  2s 3s 4s 5s  9c 8c 6c KC")
     game: BasraGame = BasraGame(rng=StackedRandom(order), first_dealer=0)
 
@@ -69,7 +81,7 @@ def test_cannot_play_a_card_you_do_not_hold() -> None:
         game.play_card(other_hand[0])
 
 
-def test_new_cards_after_both_hands_are_empty() -> None:
+def test_four_new_cards_each_once_both_hands_are_empty() -> None:
     game: BasraGame = BasraGame(rng=random.Random(2))
     results: list[TurnResult] = [play_first_card(game) for _ in range(8)]
     assert [r.new_round_dealt for r in results] == [False] * 7 + [True]
@@ -80,7 +92,7 @@ def test_new_cards_after_both_hands_are_empty() -> None:
 
 
 @pytest.mark.parametrize("seed", range(20))
-def test_end_of_hand(seed: int) -> None:
+def test_hand_ends_after_six_rounds_and_last_capturer_takes_the_table(seed: int) -> None:
     game: BasraGame = BasraGame(rng=random.Random(seed))
     last_capturer: int | None = None
     pile_sizes: list[int] = [0, 0]
@@ -131,7 +143,9 @@ def test_cannot_start_next_hand_while_playing() -> None:
         ((101, 101), None),
     ],
 )
-def test_find_winner(scores: tuple[int, int], winner: int | None) -> None:
+def test_winner_needs_101_points_and_the_higher_score(
+    scores: tuple[int, int], winner: int | None
+) -> None:
     assert find_winner(scores) == winner
 
 
@@ -147,7 +161,7 @@ def test_no_moves_after_game_over() -> None:
 
 
 @pytest.mark.parametrize("seed", range(30))
-def test_random_games_finish(seed: int) -> None:
+def test_random_games_reach_101_and_never_lose_a_card(seed: int) -> None:
     rng: random.Random = random.Random(seed)
     game: BasraGame = BasraGame(rng=random.Random(seed))
     captured_count: int = 0

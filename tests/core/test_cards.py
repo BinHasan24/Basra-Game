@@ -24,7 +24,9 @@ def test_full_deck_has_52_different_cards() -> None:
         (Rank.KING, None),
     ],
 )
-def test_number_values(rank: Rank, value: int | None) -> None:
+def test_ace_to_ten_count_their_number_and_face_cards_count_nothing(
+    rank: Rank, value: int | None
+) -> None:
     assert rank.number_value == value
     assert rank.is_number == (value is not None)
 
@@ -38,21 +40,21 @@ def test_number_values(rank: Rank, value: int | None) -> None:
         ("AH", Card(Rank.ACE, Suit.HEARTS)),
     ],
 )
-def test_parse(text: str, expected: Card) -> None:
+def test_parse_accepts_suit_symbols_and_letters_in_any_case(text: str, expected: Card) -> None:
     assert Card.parse(text) == expected
 
 
 @pytest.mark.parametrize("text", ["", "7", "1h", "11s", "7x"])
-def test_parse_rejects_bad_text(text: str) -> None:
-    with pytest.raises(ValueError):
+def test_parse_rejects_text_that_is_not_a_card(text: str) -> None:
+    with pytest.raises(ValueError, match=r"card|rank|suit"):
         Card.parse(text)
 
 
-def test_card_str() -> None:
+def test_card_is_written_as_rank_then_suit() -> None:
     assert str(Card(Rank.TEN, Suit.DIAMONDS)) == "10♦"
 
 
-def test_special_card_flags() -> None:
+def test_seven_of_diamonds_and_jacks_are_recognised() -> None:
     assert Card.parse("7d").is_seven_of_diamonds
     assert not Card.parse("7h").is_seven_of_diamonds
     assert Card.parse("JS").is_jack
@@ -64,10 +66,14 @@ def test_deck_draws_from_the_top() -> None:
     assert len(deck) == 1
 
 
-def test_insert_middle_then_empty_deck() -> None:
+def test_card_put_back_lands_in_the_middle_of_the_deck() -> None:
     deck: Deck = Deck(cards=[Card.parse("2c"), Card.parse("3c")])
     deck.insert_middle(Card.parse("JS"))
     assert deck.draw_many(3) == [Card.parse("3c"), Card.parse("JS"), Card.parse("2c")]
+
+
+def test_drawing_from_an_empty_deck_fails() -> None:
+    deck: Deck = Deck(cards=[])
     assert not deck
     with pytest.raises(IndexError):
         deck.draw()
