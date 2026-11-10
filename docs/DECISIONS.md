@@ -1,0 +1,105 @@
+# Design decisions
+
+One short entry per decision: what we chose, the alternatives, and why.
+Newest decisions are added at the end.
+
+## Phase 1: core game logic
+
+### 1. The player chooses a card; the engine computes the capture
+
+- **Chosen:** `play_card(card)` takes only a card. `find_capture()` decides what it takes.
+- **Alternative:** let the player pick which groups to capture.
+- **Why:** "Rule choices" in the README say a capturing card always takes as many cards
+  as it can and the game finds the capture. It also keeps the GUI and the bots simple:
+  they never deal with capture rules.
+
+### 2. The largest capture is found by a memoised search on the oldest card
+
+- **Chosen:** `_GroupSearch` in `capture.py`. For the oldest remaining candidate card it
+  tries both options, leaving it on the table or capturing it inside one group that adds
+  up to the value, solves the rest the same way, and remembers each result.
+- **Alternatives:** a greedy choice (take the first group found), or listing every
+  combination of groups.
+- **Why:** greedy is wrong. A 6 played on `A 2 3 3 4 2` can take five cards (A+2+3 and
+  2+4), but taking 3+3 first leaves only four. Listing every combination is correct but
+  much slower; the tests use it as a slow, obvious reference to check the search.
+  The search is correct, short enough to explain, and fast: 0.005 ms on average and
+  1.5 ms at most over about 130,000 searches in simulated games.
+
+### 3. Equal captures: more points first, then the oldest table cards
+
+- **Chosen:** among captures with the same number of cards, take the one worth more
+  points; if still equal, the one that contains the oldest card that only one of them takes.
+- **Alternatives:** let the player choose; or keep whichever the search happens to find first.
+- **Why:** agreed with Hussein and written into the README. Letting the player choose
+  contradicts "the game finds this capture for you". Leaving it to the search order gave
+  a result nobody could explain or test. Example: a 7♠ on `A♥ 2♠ 3♣ 3♦ 4♠` takes
+  `A♥ 2♠ 4♠`, because the 2♠ is older than the 3s.
+
+### 4. When the 7♦ makes a basra
+
+- **Chosen:** only when every table card is a number card and they add up to 10 or less.
+- **Alternative:** count only the number cards and ignore jacks, queens and kings.
+- **Why:** the plainest reading of "the table held number cards adding up to 10 or less".
+  Agreed and written into the README.
+
+### 5. The carried most-cards bonus keeps growing
+
+- **Chosen:** each 26–26 tie adds another 30: 60 after one tie, 90 after two.
+- **Alternative:** stop at 60.
+- **Why:** the plainest reading of "they carry over". Agreed and written into the README.
+
+### 6. No rule for a hand without any capture
+
+- **Chosen:** no rule in the README; a comment in `BasraGame._give_table_to_last_capturer`.
+- **Why:** it cannot happen. Jacks never stay on the first table, so all four reach the
+  players' hands. The table cannot become empty before a capture, so the first jack played
+  lands on cards and captures them.
+
+### 7. Rules are functions, not stateless classes
+
+- **Chosen:** `find_capture()`, `score_hand()` and `find_winner()` are plain functions.
+- **Alternative:** classes such as `CaptureRules` and `HandScorer` that a rule variant
+  could replace (the Strategy pattern). The first version of the MVP did this.
+- **Why:** there is no second variant, and those classes held no state. The coding standards rule
+  out abstractions "for later". The Strategy pattern will be used where it solves a real
+  problem: the bot difficulty levels in phase 3.
+
+### 8. Interfaces only see a `PlayerView`
+
+- **Chosen:** `BasraGame.view_for(seat)` and `current_view()` return a frozen `PlayerView`
+  with the player's own hand and only the opponent's card count. The `Player` objects stay
+  inside `core/`.
+- **Alternative:** give interfaces the `Player` objects, as the first version of the MVP did.
+- **Why:** with the `Player` objects an interface could read the opponent's hand or change
+  the game. A frozen snapshot (a *value object*) makes both impossible, and it is exactly
+  what a bot will need in phase 3.
+
+### 9. Every rule number lives in `core/constants.py`
+
+- **Why:** a rule number is written once, with a name, and can be checked against the
+  README in one place. No magic numbers in the code.
+
+### 10. The random generator is passed in
+
+- **Chosen:** `BasraGame` and `Deck` take a `random.Random` instance (*dependency
+  injection*). Tests pass a seeded one, or `StackedRandom`, which puts the deck in a chosen
+  order.
+- **Alternatives:** the global `random` module; or a deck factory parameter just for tests.
+- **Why:** games are reproducible with a seed, and tests can set up an exact deal without
+  adding a parameter that only tests would use.
+
+### 11. The terminal interface is kept as a developer tool
+
+- **Chosen:** keep it in its own package, `console/`. It takes the functions that read and
+  write a line as parameters, so `print` is only used in `__main__.py`.
+- **Alternative:** remove it until the GUI exists.
+- **Why:** decided with Hussein. It lets us play a whole game and check the engine by hand,
+  and because it uses only the public API, it shows that API is enough for an interface.
+  `console/` is not in the original plan; this entry records why it exists.
+
+### 12. Test helpers live in `tests/helpers.py`
+
+- **Alternative:** import them from `conftest.py`.
+- **Why:** importing from `conftest.py` only works by accident of pytest's import mode.
+  `pytest` now puts `tests/` on the path, so `from helpers import cards` always works.
