@@ -21,7 +21,7 @@ def main() -> None:
     logging.basicConfig(level=args.log.upper(), format="%(levelname)s %(name)s: %(message)s")
     game: BasraGame = BasraGame(player_names=args.names, rng=random.Random(args.seed))
     try:
-        ConsoleApp(game).run()
+        ConsoleApp(game, read=input, write=print).run()
     except (KeyboardInterrupt, EOFError):
         print("\nGame stopped.")
 

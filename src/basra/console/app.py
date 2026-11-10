@@ -1,7 +1,8 @@
-"""A minimal text interface for two players at one terminal.
+"""A text interface for two players at one terminal, kept as a developer tool.
 
-This is a stand-in until the graphical interface exists. It only reads the game's
-state and calls its public methods, so it also shows how any interface drives the engine.
+It lets us play a whole game before the GUI exists and check the engine by hand.
+It only reads the game's state and calls its public methods. It never prints
+itself: the entry point passes in the functions that read and write a line.
 """
 
 from __future__ import annotations
@@ -20,15 +21,15 @@ class ConsoleApp:
 
     Args:
         game: The game to play.
-        read: Function that reads one line of input (``input`` by default).
-        write: Function that prints one line of output (``print`` by default).
+        read: Function that shows a prompt and returns one line of input.
+        write: Function that shows one line of output.
     """
 
     def __init__(
         self,
         game: BasraGame,
-        read: Callable[[str], str] = input,
-        write: Callable[[str], None] = print,
+        read: Callable[[str], str],
+        write: Callable[[str], None],
     ) -> None:
         self._game: BasraGame = game
         self._read: Callable[[str], str] = read
