@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from basra.core.capture import Capture
+from basra.core.capture import Capture, find_capture
 from basra.core.cards import Card
 from basra.core.constants import ROUNDS_PER_HAND
 from basra.core.game import BasraGame, Phase, TurnResult
-from basra.core.player import Player
 from basra.core.scoring import HandResult
+from basra.core.view import PlayerView
 
 
 class ConsoleApp:
@@ -42,26 +42,27 @@ class ConsoleApp:
             if self._game.phase is Phase.HAND_OVER:
                 self._read("Press Enter to deal the next hand. ")
                 self._game.start_next_hand()
-            self._show_state()
-            card: Card = self._ask_card()
+            view: PlayerView = self._game.current_view()
+            self._show_view(view)
+            card: Card = self._ask_card(view)
             result: TurnResult = self._game.play_card(card)
             self._show_turn(result)
-        winner: Player | None = self._game.winner
-        if winner is not None:
-            self._write(f"\n{winner.name} wins the game, {self._scores_text()}.")
+        winner_seat: int | None = self._game.winner_seat
+        if winner_seat is not None:
+            winner_name: str = self._game.player_names[winner_seat]
+            self._write(f"\n{winner_name} wins the game, {self._scores_text()}.")
 
-    def _show_state(self) -> None:
-        """Print the table and the current player's hand."""
-        game: BasraGame = self._game
+    def _show_view(self, view: PlayerView) -> None:
+        """Show the table and the hand of the player whose turn it is."""
         self._write("")
         self._write(
-            f"Hand {game.hand_number}, round {game.round_number}/{ROUNDS_PER_HAND}"
-            f" | deck {game.deck_size} | {self._scores_text()}"
+            f"Hand {view.hand_number}, round {view.round_number}/{ROUNDS_PER_HAND}"
+            f" | deck {view.deck_size} | {self._scores_text()}"
         )
-        self._write(f"Table: {self._cards_text(game.table) or '(empty)'}")
-        self._write(f"{game.current_player.name}, your hand:")
-        for number, card in enumerate(game.legal_cards(), start=1):
-            preview: Capture = game.preview_capture(card)
+        self._write(f"Table: {self._cards_text(view.table_cards) or '(empty)'}")
+        self._write(f"{self._game.player_names[view.seat]}, your hand:")
+        for number, card in enumerate(view.hand, start=1):
+            preview: Capture = find_capture(card, view.table_cards)
             hint: str = ""
             if preview.captures_anything:
                 hint = f"  -> takes {self._cards_text(preview.captured)}"
@@ -69,9 +70,9 @@ class ConsoleApp:
                     hint += "  BASRA!"
             self._write(f"  {number}. {card}{hint}")
 
-    def _ask_card(self) -> Card:
-        """Ask the current player for a card until they give a valid number."""
-        cards: tuple[Card, ...] = self._game.legal_cards()
+    def _ask_card(self, view: PlayerView) -> Card:
+        """Ask the player for a card until they give a valid number."""
+        cards: tuple[Card, ...] = view.hand
         while True:
             answer: str = self._read(f"Play which card (1-{len(cards)})? ").strip()
             if answer.isdigit() and 1 <= int(answer) <= len(cards):
@@ -80,7 +81,7 @@ class ConsoleApp:
 
     def _show_turn(self, result: TurnResult) -> None:
         """Print what the last card did."""
-        name: str = self._game.players[result.seat].name
+        name: str = self._game.player_names[result.seat]
         capture: Capture = result.capture
         if capture.captures_anything:
             line: str = (
@@ -95,16 +96,16 @@ class ConsoleApp:
             self._write("New cards are dealt.")
         if result.hand_result is not None:
             if result.leftover_seat is not None:
-                receiver: str = self._game.players[result.leftover_seat].name
+                receiver: str = self._game.player_names[result.leftover_seat]
                 self._write(f"{receiver} gets the last cards: {self._cards_text(result.leftover)}")
             self._show_hand_result(result.hand_result)
 
     def _show_hand_result(self, result: HandResult) -> None:
         """Print the score breakdown of a finished hand."""
         self._write("\n--- End of the hand ---")
-        for player, score in zip(self._game.players, result.scores, strict=True):
+        for name, score in zip(self._game.player_names, result.scores, strict=True):
             self._write(
-                f"{player.name}: {score.card_count} cards, card points {score.card_points},"
+                f"{name}: {score.card_count} cards, card points {score.card_points},"
                 f" basras {score.basra_count} ({score.basra_points}),"
                 f" most cards {score.most_cards_points} -> {score.total} this hand"
             )
@@ -116,7 +117,10 @@ class ConsoleApp:
 
     def _scores_text(self) -> str:
         """Both players' scores as one short line."""
-        return ", ".join(f"{p.name} {p.score}" for p in self._game.players)
+        return ", ".join(
+            f"{name} {score}"
+            for name, score in zip(self._game.player_names, self._game.scores, strict=True)
+        )
 
     @staticmethod
     def _cards_text(cards: tuple[Card, ...]) -> str:

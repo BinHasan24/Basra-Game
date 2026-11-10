@@ -18,11 +18,16 @@ class Player:
     """
 
     def __init__(self, name: str) -> None:
-        self.name: str = name
+        self._name: str = name
         self._hand: list[Card] = []
         self._pile: list[Card] = []
         self._basra_count: int = 0
         self._score: int = 0
+
+    @property
+    def name(self) -> str:
+        """The name shown in the interface."""
+        return self._name
 
     @property
     def hand(self) -> tuple[Card, ...]:
@@ -59,7 +64,7 @@ class Player:
             ValueError: If the player does not hold the card.
         """
         if card not in self._hand:
-            raise ValueError(f"{self.name} does not hold {card}")
+            raise ValueError(f"{self._name} does not hold {card}")
         self._hand.remove(card)
 
     def collect(self, cards: Iterable[Card]) -> None:
@@ -81,4 +86,4 @@ class Player:
         self._basra_count = 0
 
     def __repr__(self) -> str:
-        return f"Player({self.name!r}, score={self._score})"
+        return f"Player({self._name!r}, score={self._score})"

@@ -7,16 +7,29 @@ import random
 import pytest
 
 from basra.core.cards import Card
-from basra.core.game import BasraGame, IllegalMoveError, Phase, TurnResult, find_winner
+from basra.core.game import BasraGame, IllegalMoveError, Phase, TurnResult, find_winner, other_seat
+from basra.core.view import PlayerView
 from helpers import StackedRandom, cards
 
 
+def play_first_card(game: BasraGame) -> TurnResult:
+    """Play the first card in the hand of the player whose turn it is."""
+    return game.play_card(game.current_view().hand[0])
+
+
 def play_hand(game: BasraGame) -> TurnResult:
-    """Play the first legal card until the hand ends. Return the last turn."""
+    """Play the first card in hand until the hand ends. Return the last turn."""
     while True:
-        result: TurnResult = game.play_card(game.legal_cards()[0])
+        result: TurnResult = play_first_card(game)
         if result.ended_hand:
             return result
+
+
+def cards_taken(result: TurnResult) -> int:
+    """How many cards a turn added to the player's pile: the captured cards and the card played."""
+    if not result.capture.captures_anything:
+        return 0
+    return len(result.capture.captured) + 1
 
 
 def test_first_deal() -> None:
@@ -26,9 +39,9 @@ def test_first_deal() -> None:
     order: list[Card] = seat1 + seat0 + cards("JS") + table[:2] + cards("7d") + table[2:]
     game: BasraGame = BasraGame(rng=StackedRandom(order), first_dealer=0)
 
-    assert game.players[1].hand == tuple(seat1)
-    assert game.players[0].hand == tuple(seat0)
-    assert game.table == tuple(table)
+    assert game.view_for(1).hand == tuple(seat1)
+    assert game.view_for(0).hand == tuple(seat0)
+    assert game.table_cards == tuple(table)
     assert game.deck_size == 40  # the jack and the 7♦ went back into the deck
     assert game.current_seat == 1  # the player after the dealer starts
     assert game.round_number == 1
@@ -41,28 +54,28 @@ def test_play_capture_and_alternate_turns() -> None:
 
     result: TurnResult = game.play_card(Card.parse("9h"))
     assert result.capture.captured == tuple(cards("9c"))
-    assert game.players[1].pile == tuple(cards("9c 9h"))
-    assert game.table == tuple(cards("8c 6c KC"))
+    assert game.table_cards == tuple(cards("8c 6c KC"))
     assert game.current_seat == 0
 
     game.play_card(Card.parse("2s"))
-    assert game.table == tuple(cards("8c 6c KC 2s"))
+    assert game.table_cards == tuple(cards("8c 6c KC 2s"))
     assert game.current_seat == 1
 
 
 def test_cannot_play_a_card_you_do_not_hold() -> None:
     game: BasraGame = BasraGame(rng=random.Random(1))
-    other_hand: tuple[Card, ...] = game.players[1 - game.current_seat].hand
+    other_hand: tuple[Card, ...] = game.view_for(other_seat(game.current_seat)).hand
     with pytest.raises(IllegalMoveError):
         game.play_card(other_hand[0])
 
 
 def test_new_cards_after_both_hands_are_empty() -> None:
     game: BasraGame = BasraGame(rng=random.Random(2))
-    results: list[TurnResult] = [game.play_card(game.legal_cards()[0]) for _ in range(8)]
+    results: list[TurnResult] = [play_first_card(game) for _ in range(8)]
     assert [r.new_round_dealt for r in results] == [False] * 7 + [True]
     assert game.round_number == 2
-    assert all(len(p.hand) == 4 for p in game.players)
+    assert len(game.view_for(0).hand) == 4
+    assert len(game.view_for(1).hand) == 4
     assert game.deck_size == 32
 
 
@@ -70,8 +83,10 @@ def test_new_cards_after_both_hands_are_empty() -> None:
 def test_end_of_hand(seed: int) -> None:
     game: BasraGame = BasraGame(rng=random.Random(seed))
     last_capturer: int | None = None
+    pile_sizes: list[int] = [0, 0]
     while True:
-        result: TurnResult = game.play_card(game.legal_cards()[0])
+        result: TurnResult = play_first_card(game)
+        pile_sizes[result.seat] += cards_taken(result)
         if result.capture.captures_anything:
             last_capturer = result.seat
         if result.ended_hand:
@@ -79,10 +94,13 @@ def test_end_of_hand(seed: int) -> None:
 
     assert game.round_number == 6
     assert game.deck_size == 0
-    assert game.table == ()
+    assert game.table_cards == ()
     assert result.leftover_seat == (last_capturer if result.leftover else None)
-    assert sum(len(p.pile) for p in game.players) == 52
+    if result.leftover_seat is not None:
+        pile_sizes[result.leftover_seat] += len(result.leftover)
     assert result.hand_result is not None
+    assert [score.card_count for score in result.hand_result.scores] == pile_sizes
+    assert sum(pile_sizes) == 52
     assert game.scores == tuple(s.total for s in result.hand_result.scores)
 
 
@@ -122,8 +140,8 @@ def test_no_moves_after_game_over() -> None:
     while game.phase is not Phase.GAME_OVER:
         if game.phase is Phase.HAND_OVER:
             game.start_next_hand()
-        game.play_card(game.legal_cards()[0])
-    assert game.legal_cards() == ()
+        play_first_card(game)
+    assert game.current_view().hand == ()
     with pytest.raises(IllegalMoveError):
         game.play_card(Card.parse("2c"))
 
@@ -132,13 +150,27 @@ def test_no_moves_after_game_over() -> None:
 def test_random_games_finish(seed: int) -> None:
     rng: random.Random = random.Random(seed)
     game: BasraGame = BasraGame(rng=random.Random(seed))
+    captured_count: int = 0
     while game.phase is not Phase.GAME_OVER:
         if game.phase is Phase.HAND_OVER:
             game.start_next_hand()
-        total: int = (
-            len(game.table) + game.deck_size + sum(len(p.hand) + len(p.pile) for p in game.players)
-        )
-        assert total == 52
-        game.play_card(rng.choice(game.legal_cards()))
+            captured_count = 0
+        view: PlayerView = game.current_view()
+        in_hands: int = len(view.hand) + view.opponent_card_count
+        assert len(view.table_cards) + view.deck_size + in_hands + captured_count == 52
+        captured_count += cards_taken(game.play_card(rng.choice(view.hand)))
     assert max(game.scores) >= 101
-    assert game.winner is not None and game.winner.score == max(game.scores)
+    assert game.winner_seat is not None
+    assert game.scores[game.winner_seat] == max(game.scores)
+
+
+def test_view_shows_own_hand_and_only_the_opponent_card_count() -> None:
+    game: BasraGame = BasraGame(rng=random.Random(8))
+    play_first_card(game)  # the first player now holds 3 cards, the other 4
+    view: PlayerView = game.current_view()
+    other_view: PlayerView = game.view_for(other_seat(view.seat))
+    assert view.seat == game.current_seat
+    assert len(view.hand) == 4
+    assert view.opponent_card_count == len(other_view.hand) == 3
+    assert not set(view.hand) & set(other_view.hand)
+    assert view.table_cards == game.table_cards

@@ -20,6 +20,7 @@ from basra.core.cards import Card, Deck
 from basra.core.constants import CARDS_PER_DEAL, PLAYER_COUNT, TABLE_CARDS_AT_DEAL, WINNING_SCORE
 from basra.core.player import Player
 from basra.core.scoring import HandResult, score_hand
+from basra.core.view import PlayerView
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -134,12 +135,12 @@ class BasraGame:
     # --- Read-only state ---------------------------------------------------
 
     @property
-    def players(self) -> tuple[Player, ...]:
-        """Both players, in seat order."""
-        return self._players
+    def player_names(self) -> tuple[str, ...]:
+        """Both players' names, in seat order."""
+        return tuple(player.name for player in self._players)
 
     @property
-    def table(self) -> tuple[Card, ...]:
+    def table_cards(self) -> tuple[Card, ...]:
         """The cards lying face up on the table, oldest first."""
         return tuple(self._table)
 
@@ -152,11 +153,6 @@ class BasraGame:
     def current_seat(self) -> int:
         """The seat (0 or 1) of the player whose turn it is."""
         return self._current
-
-    @property
-    def current_player(self) -> Player:
-        """The player whose turn it is."""
-        return self._players[self._current]
 
     @property
     def dealer_seat(self) -> int:
@@ -189,9 +185,9 @@ class BasraGame:
         return self._phase
 
     @property
-    def winner(self) -> Player | None:
-        """The winner once the game is over, otherwise ``None``."""
-        return None if self._winner is None else self._players[self._winner]
+    def winner_seat(self) -> int | None:
+        """The seat of the winner once the game is over, otherwise ``None``."""
+        return self._winner
 
     @property
     def hand_results(self) -> tuple[HandResult, ...]:
@@ -203,17 +199,33 @@ class BasraGame:
         """Both players' game totals, in seat order."""
         return tuple(player.score for player in self._players)
 
+    def view_for(self, seat: int) -> PlayerView:
+        """Return what the player in ``seat`` is allowed to see.
+
+        Args:
+            seat: The seat of the player, 0 or 1.
+
+        Returns:
+            A snapshot with that player's hand, but not the opponent's.
+        """
+        player: Player = self._players[seat]
+        opponent: Player = self._players[other_seat(seat)]
+        return PlayerView(
+            seat=seat,
+            hand=player.hand,
+            table_cards=self.table_cards,
+            scores=self.scores,
+            deck_size=self.deck_size,
+            opponent_card_count=len(opponent.hand),
+            round_number=self._round_number,
+            hand_number=self._hand_number,
+        )
+
+    def current_view(self) -> PlayerView:
+        """Return what the player whose turn it is is allowed to see."""
+        return self.view_for(self._current)
+
     # --- Moves -------------------------------------------------------------
-
-    def legal_cards(self) -> tuple[Card, ...]:
-        """The cards the current player may play: any card in their hand."""
-        if self._phase is not Phase.PLAYING:
-            return ()
-        return self.current_player.hand
-
-    def preview_capture(self, card: Card) -> Capture:
-        """Show what playing ``card`` would capture, without playing it."""
-        return find_capture(card, self._table)
 
     def play_card(self, card: Card) -> TurnResult:
         """Play a card from the current player's hand.
@@ -223,7 +235,7 @@ class BasraGame:
         """
         if self._phase is not Phase.PLAYING:
             raise IllegalMoveError(f"Cannot play a card now: {self._phase.name}")
-        player: Player = self.current_player
+        player: Player = self._players[self._current]
         if not player.has_card(card):
             raise IllegalMoveError(f"{player.name} does not hold {card}")
 
