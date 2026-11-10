@@ -30,7 +30,15 @@ from basra.core.constants import (
 
 
 def card_points(card: Card) -> int:
-    """Points a single captured card is worth (0 for most cards)."""
+    """Return the points a single captured card is worth.
+
+    Args:
+        card: A captured card.
+
+    Returns:
+        The card's points: 3 for the 10♦, 2 for the 2♣, 1 for a jack or an ace,
+        and 0 for every other card.
+    """
     if card == TEN_OF_DIAMONDS:
         return TEN_OF_DIAMONDS_POINTS
     if card == TWO_OF_CLUBS:
@@ -43,7 +51,14 @@ def card_points(card: Card) -> int:
 
 
 def cards_points(cards: Iterable[Card]) -> int:
-    """Total points of the given cards, not counting the most-cards bonus."""
+    """Add up the points of several captured cards.
+
+    Args:
+        cards: The captured cards.
+
+    Returns:
+        Their total card points, not counting the most-cards bonus or basras.
+    """
     return sum(card_points(card) for card in cards)
 
 

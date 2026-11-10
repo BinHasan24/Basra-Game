@@ -21,6 +21,7 @@ class Suit(Enum):
     CLUBS = "♣"
 
     def __str__(self) -> str:
+        """Return the suit symbol, e.g. ``"♦"``."""
         return self.value
 
 
@@ -58,6 +59,7 @@ class Rank(Enum):
         return self in _NUMBER_VALUES
 
     def __str__(self) -> str:
+        """Return the rank label, e.g. ``"10"`` or ``"Q"``."""
         return self.value
 
 
@@ -112,6 +114,13 @@ class Card:
         """Build a card from short text such as ``"7♦"``, ``"10c"`` or ``"QS"``.
 
         The suit may be given as its symbol or as one letter: ``s``, ``h``, ``d``, ``c``.
+        Upper and lower case are both accepted.
+
+        Args:
+            text: The rank followed by the suit.
+
+        Returns:
+            The card.
 
         Raises:
             ValueError: If the text is not a valid card.
@@ -131,6 +140,7 @@ class Card:
         return cls(rank, suit)
 
     def __str__(self) -> str:
+        """Return the card as short text, e.g. ``"10♦"``."""
         return f"{self.rank}{self.suit}"
 
 
@@ -160,7 +170,11 @@ def cards_text(cards: Iterable[Card]) -> str:
 
 
 def full_deck() -> list[Card]:
-    """Return the 52 cards of a standard deck in a fixed order."""
+    """Build a standard deck.
+
+    Returns:
+        The 52 cards, in a fixed order (suit by suit, ace to king).
+    """
     return [Card(rank, suit) for suit in Suit for rank in Rank]
 
 
@@ -184,6 +198,9 @@ class Deck:
     def draw(self) -> Card:
         """Remove and return the top card.
 
+        Returns:
+            The card that was on top.
+
         Raises:
             IndexError: If the deck is empty.
         """
@@ -192,15 +209,31 @@ class Deck:
         return self._cards.pop()
 
     def draw_many(self, count: int) -> list[Card]:
-        """Remove and return ``count`` cards from the top, in the order drawn."""
+        """Remove cards from the top of the deck.
+
+        Args:
+            count: How many cards to draw.
+
+        Returns:
+            The cards, in the order drawn.
+
+        Raises:
+            IndexError: If the deck has fewer than ``count`` cards.
+        """
         return [self.draw() for _ in range(count)]
 
     def insert_middle(self, card: Card) -> None:
-        """Put a card back into the middle of the deck."""
+        """Put a card back into the middle of the deck.
+
+        Args:
+            card: The card to put back.
+        """
         self._cards.insert(len(self._cards) // 2, card)
 
     def __len__(self) -> int:
+        """Return how many cards are left."""
         return len(self._cards)
 
     def __bool__(self) -> bool:
+        """Return True while cards are left."""
         return bool(self._cards)

@@ -139,11 +139,26 @@ class _Selection:
     points: int
 
     def with_group(self, group: frozenset[int], group_points: int) -> _Selection:
-        """Return this selection with one more group added."""
+        """Return this selection with one more group added.
+
+        Args:
+            group: Table positions of the group, none of them already in this selection.
+            group_points: The card points of the group.
+
+        Returns:
+            A new selection; this one is not changed.
+        """
         return _Selection(self.positions | group, self.points + group_points)
 
     def is_better_than(self, other: _Selection) -> bool:
-        """True if this selection should be captured rather than ``other``."""
+        """Compare two selections using the tie-break order in the module docstring.
+
+        Args:
+            other: The selection to compare with.
+
+        Returns:
+            True if this selection should be captured rather than ``other``.
+        """
         if len(self.positions) != len(other.positions):
             return len(self.positions) > len(other.positions)
         if self.points != other.points:
@@ -179,7 +194,11 @@ class _GroupSearch:
         self._best_by_remaining: dict[frozenset[int], _Selection] = {}
 
     def best_selection(self) -> _Selection:
-        """Return the best selection among all candidate cards."""
+        """Search all candidate cards.
+
+        Returns:
+            The best selection, or an empty one if no group adds up to the value.
+        """
         return self._best_from(frozenset(self._values))
 
     def _best_from(self, remaining: frozenset[int]) -> _Selection:

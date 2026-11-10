@@ -50,15 +50,29 @@ class Player:
         return self._score
 
     def has_card(self, card: Card) -> bool:
-        """True if the card is in the player's hand."""
+        """Check whether the player holds a card.
+
+        Args:
+            card: The card to look for.
+
+        Returns:
+            True if the card is in the player's hand.
+        """
         return card in self._hand
 
     def receive(self, cards: Iterable[Card]) -> None:
-        """Add dealt cards to the hand."""
+        """Add dealt cards to the hand.
+
+        Args:
+            cards: The cards dealt to the player.
+        """
         self._hand.extend(cards)
 
     def remove_from_hand(self, card: Card) -> None:
         """Take a card out of the hand to play it.
+
+        Args:
+            card: The card to play.
 
         Raises:
             ValueError: If the player does not hold the card.
@@ -68,7 +82,11 @@ class Player:
         self._hand.remove(card)
 
     def collect(self, cards: Iterable[Card]) -> None:
-        """Add captured cards to the pile."""
+        """Add captured cards to the pile.
+
+        Args:
+            cards: The captured cards, including the card that captured them.
+        """
         self._pile.extend(cards)
 
     def add_basra(self) -> None:
@@ -76,7 +94,11 @@ class Player:
         self._basra_count += 1
 
     def add_score(self, points: int) -> None:
-        """Add points to the game total."""
+        """Add points to the game total.
+
+        Args:
+            points: The points won in a hand.
+        """
         self._score += points
 
     def reset_for_new_hand(self) -> None:
@@ -86,4 +108,5 @@ class Player:
         self._basra_count = 0
 
     def __repr__(self) -> str:
+        """Return a short description for debugging, e.g. ``Player('Ali', score=40)``."""
         return f"Player({self._name!r}, score={self._score})"

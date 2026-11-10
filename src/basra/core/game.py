@@ -222,13 +222,26 @@ class BasraGame:
         )
 
     def current_view(self) -> PlayerView:
-        """Return what the player whose turn it is is allowed to see."""
+        """Return what the player whose turn it is is allowed to see.
+
+        Returns:
+            The view for ``current_seat``.
+        """
         return self.view_for(self._current)
 
     # --- Moves -------------------------------------------------------------
 
     def play_card(self, card: Card) -> TurnResult:
-        """Play a card from the current player's hand.
+        """Play a card from the hand of the player whose turn it is.
+
+        The engine works out the capture, moves the cards, passes the turn, and deals
+        new cards or ends the hand when both hands are empty.
+
+        Args:
+            card: The card to play.
+
+        Returns:
+            What happened: the capture, and whether new cards were dealt or the hand ended.
 
         Raises:
             IllegalMoveError: If no card can be played now or the player does not hold it.
