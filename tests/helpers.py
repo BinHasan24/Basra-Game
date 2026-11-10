@@ -1,4 +1,4 @@
-"""Shared test helpers."""
+"""Helpers shared by the tests: card parsing and a deck in a chosen order."""
 
 from __future__ import annotations
 
