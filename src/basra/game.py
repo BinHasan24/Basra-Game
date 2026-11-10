@@ -1,0 +1,328 @@
+"""The Basra game engine: dealing, turns, rounds, hands and the end of the game.
+
+The engine has no user interface. A console, a GUI or a bot drives it by reading
+its state and calling ``play_card``, then ``start_next_hand`` when a hand is over.
+
+One **hand** is a full pass through the deck: 6 **rounds** of 4 cards per player.
+The game is a series of hands until a player reaches 101 points.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import Enum, auto
+
+from basra.capture import Capture, CaptureRules
+from basra.cards import Card, Deck
+from basra.player import Player
+from basra.scoring import WINNING_SCORE, HandResult, HandScorer
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+CARDS_PER_DEAL: int = 4
+TABLE_CARDS: int = 4
+PLAYER_COUNT: int = 2
+
+
+class Phase(Enum):
+    """What the game is waiting for."""
+
+    PLAYING = auto()
+    """A player must play a card."""
+    HAND_OVER = auto()
+    """The hand is scored. Call ``start_next_hand`` to go on."""
+    GAME_OVER = auto()
+    """A player has won. Nothing more can happen."""
+
+
+class IllegalMoveError(Exception):
+    """Raised when a move is not allowed in the current state of the game."""
+
+
+@dataclass(frozen=True, slots=True)
+class TurnResult:
+    """What happened when a card was played.
+
+    Attributes:
+        seat: The seat (0 or 1) of the player who played.
+        capture: The capture made. If it captured nothing, the card went to the table.
+        new_round_dealt: True if this turn emptied both hands and new cards were dealt.
+        leftover: Cards left on the table at the end of the hand, given to the
+            last player who captured. Empty unless this turn ended the hand.
+        leftover_seat: The seat that received ``leftover``, or ``None``.
+        hand_result: The scores of the hand, if this turn ended it.
+    """
+
+    seat: int
+    capture: Capture
+    new_round_dealt: bool = False
+    leftover: tuple[Card, ...] = ()
+    leftover_seat: int | None = None
+    hand_result: HandResult | None = None
+
+    @property
+    def ended_hand(self) -> bool:
+        """True if this turn was the last of the hand."""
+        return self.hand_result is not None
+
+
+class BasraGame:
+    """A two-player game of Basra to 101 points.
+
+    Args:
+        player_names: The names of the two players, in seat order.
+        rng: Random generator for shuffling. Pass ``random.Random(seed)`` to make a
+            game reproducible.
+        rules: The capture rules. Replace to play a rule variant.
+        scorer: The hand scorer. Replace to change the scoring.
+        first_dealer: The seat that deals the first hand. The other seat plays first.
+    """
+
+    def __init__(
+        self,
+        player_names: Sequence[str] = ("Player 1", "Player 2"),
+        rng: random.Random | None = None,
+        rules: CaptureRules | None = None,
+        scorer: HandScorer | None = None,
+        first_dealer: int = 0,
+    ) -> None:
+        if len(player_names) != PLAYER_COUNT:
+            raise ValueError("Basra is played by exactly two players")
+        if first_dealer not in range(PLAYER_COUNT):
+            raise ValueError("first_dealer must be 0 or 1")
+        self._players: tuple[Player, ...] = tuple(Player(name) for name in player_names)
+        self._rng: random.Random = rng if rng is not None else random.Random()
+        self._rules: CaptureRules = rules if rules is not None else CaptureRules()
+        self._scorer: HandScorer = scorer if scorer is not None else HandScorer()
+        self._dealer: int = first_dealer
+        self._deck: Deck = Deck(rng=self._rng)
+        self._table: list[Card] = []
+        self._current: int = 1 - first_dealer
+        self._last_capturer: int | None = None
+        self._round_number: int = 0
+        self._hand_number: int = 0
+        self._carried_bonus: int = 0
+        self._phase: Phase = Phase.PLAYING
+        self._winner: int | None = None
+        self._hand_results: list[HandResult] = []
+        self._start_hand()
+
+    # --- Read-only state ---------------------------------------------------
+
+    @property
+    def players(self) -> tuple[Player, ...]:
+        """Both players, in seat order."""
+        return self._players
+
+    @property
+    def table(self) -> tuple[Card, ...]:
+        """The cards lying face up on the table, oldest first."""
+        return tuple(self._table)
+
+    @property
+    def deck_size(self) -> int:
+        """How many cards are left in the draw pile."""
+        return len(self._deck)
+
+    @property
+    def current_seat(self) -> int:
+        """The seat (0 or 1) of the player whose turn it is."""
+        return self._current
+
+    @property
+    def current_player(self) -> Player:
+        """The player whose turn it is."""
+        return self._players[self._current]
+
+    @property
+    def dealer_seat(self) -> int:
+        """The seat that dealt the current hand."""
+        return self._dealer
+
+    @property
+    def round_number(self) -> int:
+        """The round within the current hand, from 1 to 6."""
+        return self._round_number
+
+    @property
+    def hand_number(self) -> int:
+        """The current hand, starting from 1."""
+        return self._hand_number
+
+    @property
+    def carried_bonus(self) -> int:
+        """Most-cards points carried over from tied hands into the current hand."""
+        return self._carried_bonus
+
+    @property
+    def last_capturer(self) -> int | None:
+        """The seat that made the last capture in this hand, or ``None``."""
+        return self._last_capturer
+
+    @property
+    def phase(self) -> Phase:
+        """What the game is waiting for."""
+        return self._phase
+
+    @property
+    def winner(self) -> Player | None:
+        """The winner once the game is over, otherwise ``None``."""
+        return None if self._winner is None else self._players[self._winner]
+
+    @property
+    def hand_results(self) -> tuple[HandResult, ...]:
+        """The scores of every finished hand, oldest first."""
+        return tuple(self._hand_results)
+
+    @property
+    def scores(self) -> tuple[int, ...]:
+        """Both players' game totals, in seat order."""
+        return tuple(player.score for player in self._players)
+
+    # --- Moves -------------------------------------------------------------
+
+    def legal_cards(self) -> tuple[Card, ...]:
+        """The cards the current player may play: any card in their hand."""
+        if self._phase is not Phase.PLAYING:
+            return ()
+        return self.current_player.hand
+
+    def preview_capture(self, card: Card) -> Capture:
+        """Show what playing ``card`` would capture, without playing it."""
+        return self._rules.resolve(card, self._table)
+
+    def play_card(self, card: Card) -> TurnResult:
+        """Play a card from the current player's hand.
+
+        Raises:
+            IllegalMoveError: If no card can be played now or the player does not hold it.
+        """
+        if self._phase is not Phase.PLAYING:
+            raise IllegalMoveError(f"Cannot play a card now: {self._phase.name}")
+        player: Player = self.current_player
+        if not player.has_card(card):
+            raise IllegalMoveError(f"{player.name} does not hold {card}")
+
+        seat: int = self._current
+        player.remove_from_hand(card)
+        capture: Capture = self._rules.resolve(card, self._table)
+        self._apply_capture(seat, capture)
+        logger.debug(
+            "%s plays %s, captures [%s]%s",
+            player.name,
+            card,
+            " ".join(map(str, capture.captured)),
+            " BASRA" if capture.is_basra else "",
+        )
+
+        self._current = 1 - seat
+        if any(p.hand for p in self._players):
+            return TurnResult(seat=seat, capture=capture)
+        if self._deck:
+            self._deal_round()
+            return TurnResult(seat=seat, capture=capture, new_round_dealt=True)
+        return self._end_hand(seat, capture)
+
+    def start_next_hand(self) -> None:
+        """Start the next hand after the previous one was scored.
+
+        Raises:
+            IllegalMoveError: If the current hand is not over.
+        """
+        if self._phase is not Phase.HAND_OVER:
+            raise IllegalMoveError(f"Cannot start a new hand now: {self._phase.name}")
+        self._dealer = 1 - self._dealer
+        self._start_hand()
+
+    # --- Internals ---------------------------------------------------------
+
+    def _apply_capture(self, seat: int, capture: Capture) -> None:
+        """Move cards between the table and the player's pile."""
+        if not capture.captures_anything:
+            self._table.append(capture.card)
+            return
+        for taken in capture.captured:
+            self._table.remove(taken)
+        player: Player = self._players[seat]
+        player.collect((*capture.captured, capture.card))
+        if capture.is_basra:
+            player.add_basra()
+        self._last_capturer = seat
+
+    def _start_hand(self) -> None:
+        """Shuffle a full deck and deal the first round and the table."""
+        self._hand_number += 1
+        self._deck = Deck(rng=self._rng)
+        self._deck.shuffle()
+        self._table = []
+        self._last_capturer = None
+        self._round_number = 0
+        for player in self._players:
+            player.reset_for_new_hand()
+        self._current = 1 - self._dealer
+        self._deal_round()
+        self._deal_table()
+        self._phase = Phase.PLAYING
+        logger.info(
+            "Hand %d: %s deals, table [%s]",
+            self._hand_number,
+            self._players[self._dealer].name,
+            " ".join(map(str, self._table)),
+        )
+
+    def _deal_round(self) -> None:
+        """Deal 4 cards to each player, starting with the player after the dealer."""
+        self._round_number += 1
+        for offset in (1, 0):
+            seat: int = (self._dealer + offset) % PLAYER_COUNT
+            self._players[seat].receive(self._deck.draw_many(CARDS_PER_DEAL))
+
+    def _deal_table(self) -> None:
+        """Deal 4 cards face up. A jack or the 7♦ goes back into the middle of the deck."""
+        while len(self._table) < TABLE_CARDS:
+            card: Card = self._deck.draw()
+            if card.is_jack or card.is_seven_of_diamonds:
+                self._deck.insert_middle(card)
+            else:
+                self._table.append(card)
+
+    def _end_hand(self, seat: int, capture: Capture) -> TurnResult:
+        """Give the table to the last capturer, score the hand and check for a winner."""
+        leftover: tuple[Card, ...] = tuple(self._table)
+        leftover_seat: int | None = self._last_capturer if leftover else None
+        if leftover_seat is not None:
+            self._players[leftover_seat].collect(leftover)
+        self._table = []
+
+        result: HandResult = self._scorer.score(
+            piles=[p.pile for p in self._players],
+            basra_counts=[p.basra_count for p in self._players],
+            carried_bonus=self._carried_bonus,
+        )
+        self._hand_results.append(result)
+        self._carried_bonus = result.carried_bonus
+        for player, hand_score in zip(self._players, result.scores, strict=True):
+            player.add_score(hand_score.total)
+        logger.info("Hand %d over, scores %s", self._hand_number, self.scores)
+
+        self._phase = Phase.HAND_OVER
+        self._check_winner()
+        return TurnResult(
+            seat=seat,
+            capture=capture,
+            leftover=leftover,
+            leftover_seat=leftover_seat,
+            hand_result=result,
+        )
+
+    def _check_winner(self) -> None:
+        """End the game if a player has 101 or more and is strictly ahead."""
+        first, second = self.scores
+        if max(first, second) < WINNING_SCORE or first == second:
+            return
+        self._winner = 0 if first > second else 1
+        self._phase = Phase.GAME_OVER
+        logger.info("%s wins %d to %d", self._players[self._winner].name, first, second)
