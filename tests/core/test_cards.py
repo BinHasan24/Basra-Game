@@ -15,7 +15,14 @@ def test_full_deck_has_52_different_cards() -> None:
 
 @pytest.mark.parametrize(
     ("rank", "value"),
-    [(Rank.ACE, 1), (Rank.SEVEN, 7), (Rank.TEN, 10), (Rank.JACK, None), (Rank.QUEEN, None), (Rank.KING, None)],
+    [
+        (Rank.ACE, 1),
+        (Rank.SEVEN, 7),
+        (Rank.TEN, 10),
+        (Rank.JACK, None),
+        (Rank.QUEEN, None),
+        (Rank.KING, None),
+    ],
 )
 def test_number_values(rank: Rank, value: int | None) -> None:
     assert rank.number_value == value

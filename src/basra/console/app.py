@@ -82,7 +82,9 @@ class ConsoleApp:
         name: str = self._game.players[result.seat].name
         capture: Capture = result.capture
         if capture.captures_anything:
-            line: str = f"{name} plays {capture.card} and takes {self._cards_text(capture.captured)}"
+            line: str = (
+                f"{name} plays {capture.card} and takes {self._cards_text(capture.captured)}"
+            )
             if capture.is_basra:
                 line += " - BASRA!"
         else:
@@ -106,7 +108,9 @@ class ConsoleApp:
                 f" most cards {score.most_cards_points} -> {score.total} this hand"
             )
         if result.carried_bonus:
-            self._write(f"Tied on cards: {result.carried_bonus} points carry over to the next hand.")
+            self._write(
+                f"Tied on cards: {result.carried_bonus} points carry over to the next hand."
+            )
         self._write(f"Game score: {self._scores_text()}")
 
     def _scores_text(self) -> str:

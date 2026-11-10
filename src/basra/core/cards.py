@@ -133,7 +133,12 @@ class Card:
         return f"{self.rank}{self.suit}"
 
 
-_SUIT_LETTERS: dict[str, Suit] = {"S": Suit.SPADES, "H": Suit.HEARTS, "D": Suit.DIAMONDS, "C": Suit.CLUBS}
+_SUIT_LETTERS: dict[str, Suit] = {
+    "S": Suit.SPADES,
+    "H": Suit.HEARTS,
+    "D": Suit.DIAMONDS,
+    "C": Suit.CLUBS,
+}
 _SUIT_SYMBOLS: dict[str, Suit] = {suit.value: suit for suit in Suit}
 
 SEVEN_OF_DIAMONDS: Card = Card(Rank.SEVEN, Suit.DIAMONDS)

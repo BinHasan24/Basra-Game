@@ -158,7 +158,9 @@ def test_random_games_finish(seed: int) -> None:
     while game.phase is not Phase.GAME_OVER:
         if game.phase is Phase.HAND_OVER:
             game.start_next_hand()
-        total: int = len(game.table) + game.deck_size + sum(len(p.hand) + len(p.pile) for p in game.players)
+        total: int = (
+            len(game.table) + game.deck_size + sum(len(p.hand) + len(p.pile) for p in game.players)
+        )
         assert total == 52
         game.play_card(rng.choice(game.legal_cards()))
     assert max(game.scores) >= 101
