@@ -1,4 +1,4 @@
-"""Helpers shared by the tests: card parsing and a deck in a chosen order."""
+"""Helpers shared by the tests: card parsing, a deck in a chosen order, screen sizes."""
 
 from __future__ import annotations
 
@@ -30,3 +30,7 @@ class StackedRandom(random.Random):
     def shuffle(self, x: MutableSequence[Any]) -> None:
         """Arrange ``x`` so that cards are drawn in the chosen order (top is last)."""
         x[:] = list(reversed(self._order))
+
+
+SCREEN_SIZES: tuple[tuple[int, int], ...] = ((1366, 768), (1920, 1080), (2560, 1440))
+"""The three window sizes every GUI screen is checked at."""
