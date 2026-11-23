@@ -95,9 +95,11 @@ Basra has many local variants. This game makes these choices:
 
 ## Game modes
 
+The game is built in phases (see [docs/PROGRESS.md](docs/PROGRESS.md) for what works today):
+
 - Player vs Player on one computer. Your cards are hidden while the other player moves.
-- Player vs Computer, with three difficulty levels.
-- Player vs AI: the opponent asks a language model which card to play.
+- Player vs Computer, with three difficulty levels (phase 3).
+- Player vs AI: the opponent asks a language model which card to play (phase 4).
 
 ## How to run
 

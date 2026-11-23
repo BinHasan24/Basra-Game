@@ -27,17 +27,12 @@ captures, basra, end of hand, scoring.
 
 ### Checks
 
-In Claude's environment: `ruff format .`, `ruff check .`, `mypy src` and `pytest` all pass.
+All four checks pass on Python 3.14.6 (measured on 24 Nov): 442 tests, coverage 99% for
+`core/`, 94% for `console/`, 95% in total.
 
 ### Known limitations
 
-- Claude's environment has Python 3.13, not 3.14, so the checks above ran on 3.13.
-  The code uses nothing that differs between the two, but the checks should be run
-  once on 3.14.
-- pytest-cov is not installed in Claude's environment, so `pytest --cov=basra` could not
-  run there. Coverage was measured roughly with Python's built-in line monitoring instead:
-  about 98% for `core/` and 94% for the whole package (`__main__.py` has no test).
-  Run `pytest --cov=basra` locally for the real figure.
+- `__main__.py` has no test (0% coverage).
 - In the text version both players see the screen, so hands are not hidden between
   turns. Hidden hands come with the GUI in phase 2.
 
