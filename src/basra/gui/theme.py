@@ -46,8 +46,10 @@ CARD_GAP: int = 14
 """Space between two cards in a row."""
 CARD_INSET: int = 7
 """Inset of the thin frame drawn inside a card's edge."""
-PICTURE_FRAME_INSET: int = 16
-"""Inset of the frame that marks a jack, queen or king."""
+PICTURE_LETTER_SIZE: int = 64
+"""A jack, queen or king shows its letter large in the middle..."""
+PICTURE_PIP: int = 24
+"""...with a small suit symbol under it."""
 CORNER_PADDING: int = 9
 CENTRE_PIP: int = 52
 """Size of the big suit symbol in the middle of a card."""
@@ -60,6 +62,8 @@ RING_GAP: int = 5
 DIM_ALPHA: int = 90
 """How strongly cards that stay on the table are dimmed during a preview (0-255)."""
 OPPONENT_CARD_SCALE: float = 0.62
+LABEL_PADDING: int = 10
+"""Padding inside the small dark labels drawn on the tray."""
 """Opponent's face-down cards are drawn smaller than one's own."""
 TABLE_CARDS_PER_ROW: int = 6
 
@@ -74,6 +78,13 @@ TRAY_DOTS: int = 72
 TRAY_DIMPLES: int = 700
 """Hammer marks on the copper; drawn once, so the number costs nothing per frame."""
 LIGHT_POOL_RADIUS: int = 820
+TRAY_SHADOW_DROP: int = 18
+"""How far below the tray its shadow falls."""
+TRAY_SHADOW_BLUR: int = 14
+TRAY_TEXTURE_SEED: int = 7
+"""Seed for the hammer marks, so the tray looks the same every time."""
+GRADIENT_STEPS: int = 96
+"""Rings used to draw a smooth radial gradient."""
 
 # --- Places on the canvas ---------------------------------------------------
 
@@ -88,6 +99,14 @@ HAND_TOP: int = 680
 HAND_GAP: int = 40
 NAME_GAP: int = 6
 """Space between a card and its name underneath."""
+HEADER_TOP: int = 18
+TURN_TOP: int = 96
+STATUS_TOP: int = 130
+LAST_MOVE_TOP: int = 760
+LAST_MOVE_WIDTH: int = 420
+LINE_GAP: int = 4
+PANEL_RADIUS: int = 10
+PANEL_PADDING: int = 18
 SCORE_WIDTH: int = 300
 SCORE_HEIGHT: int = 48
 SCORE_GAP: int = 12
