@@ -18,6 +18,9 @@ basra-game/
 ├── src/basra/
 │   ├── __main__.py      entry point: python -m basra
 │   ├── core/            the game engine: rules, state, scoring
+│   ├── play/            match flow and words for players, without pygame
+│   ├── gui/             drawing and input, with pygame-ce
+│   ├── assets/          bundled fonts (see docs/ASSETS.md)
 │   └── console/         developer tool: play in the terminal
 └── tests/               mirrors src/basra/
     ├── helpers.py       shared test helpers
@@ -25,7 +28,8 @@ basra-game/
     └── console/
 ```
 
-The folders `bots/`, `gui/` and `assets/` from docs/CODING_STANDARDS.md come in later phases.
+The folder `bots/` from docs/CODING_STANDARDS.md comes in phase 3. `play/` is new in
+phase 2: it holds what the GUI, the bots and the console share and needs no screen.
 `console/` is not in the original plan: it was kept as a developer tool (see DECISIONS.md).
 
 ## The rule that holds everything together
@@ -35,7 +39,7 @@ no network and no file access. Everything else depends on `core/`, never the oth
 
 ```
 __main__.py ──► console/ ──► core/
-(later)  gui/ ──► core/      bots/ ──► core/
+gui/ ──► play/ ──► core/          (later)  bots/ ──► core/
 ```
 
 ## `core/`: the game engine
@@ -87,6 +91,28 @@ PLAYING ──(last card of the hand)──► HAND_OVER ──(start_next_hand)
                                          ▼
                                      GAME_OVER
 ```
+
+## `play/`: words and match flow, without pygame
+
+| Module | Responsibility |
+|---|---|
+| `messages.py` | Card names in English (`card_name`, `card_name_lines`) and the capture preview sentence (`preview_line`), built from `Capture.groups` |
+
+## `gui/`: drawing and input
+
+Sizes come from a 1600 x 900 design canvas. `Layout` scales it by one factor to fit the
+window, so text is drawn at its real pixel size and stays sharp at every window size.
+
+| Module | Responsibility |
+|---|---|
+| `theme.py` | Design tokens of the "Copper Tray" look: colours, sizes, type scale |
+| `layout.py` | `Layout`: where every card, label and plate goes for one window size; `card_index_at` for clicks |
+| `assets.py` | `load_font`, `load_arabic_font`, `Fonts`: bundled fonts through `importlib.resources` |
+| `suits.py` | The four suit symbols drawn as shapes |
+| `cards.py` | `CardRenderer`: card faces and backs, drawn at twice the size, shrunk and cached |
+| `tray.py` | `TrayBackground`: the room, the lamp light and the copper tray, drawn once per window size |
+| `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
+| `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
 
 ## `console/`: developer tool
 
