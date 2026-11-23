@@ -122,3 +122,12 @@ Newest decisions are added at the end.
 - **Alternatives:** add CI in phase 6, or run it on Linux only.
 - **Why:** it is the only real proof that the game installs and passes its tests on
   Windows and macOS with Python 3.14, and it guards every phase, not just the last one.
+
+### 15. The capture says how it splits into groups
+
+- **Chosen:** `Capture.groups` keeps the groups the search already finds, so the GUI can show
+  "8 takes 8, and 3 + 5" before a card is played.
+- **Alternative:** work the groups out again in the GUI.
+- **Why:** the GUI must hold no rules. No rule and no existing result changed: every earlier
+  test still passes, and a new test checks on 300 random tables that each group adds up to
+  the card's value and that the groups split the capture exactly.

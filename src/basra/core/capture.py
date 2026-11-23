@@ -57,11 +57,17 @@ class Capture:
         captured: The table cards it takes, in table order. Empty if it takes nothing,
             in which case the played card stays on the table.
         is_basra: True if the capture counts as a basra (worth 10 points).
+        groups: The captured cards split the way the rules take them, so an interface
+            can explain the capture. For a number card, each group matches the card or
+            adds up to its value; for a queen or a king, each matching card is a group;
+            for a jack or the 7♦, one group holds the whole table. Groups are ordered by
+            their oldest card, and the cards in a group keep table order.
     """
 
     card: Card
     captured: tuple[Card, ...]
     is_basra: bool = False
+    groups: tuple[tuple[Card, ...], ...] = ()
 
     @property
     def captures_anything(self) -> bool:
@@ -93,7 +99,8 @@ def find_capture(card: Card, table_cards: Sequence[Card]) -> Capture:
 
 def _capture_with_jack(card: Card, table_cards: Sequence[Card]) -> Capture:
     """A jack sweeps the table but never makes a basra."""
-    return Capture(card, tuple(table_cards), is_basra=False)
+    swept: tuple[Card, ...] = tuple(table_cards)
+    return Capture(card, swept, is_basra=False, groups=(swept,))
 
 
 def _capture_with_seven_of_diamonds(card: Card, table_cards: Sequence[Card]) -> Capture:
@@ -101,7 +108,8 @@ def _capture_with_seven_of_diamonds(card: Card, table_cards: Sequence[Card]) -> 
     has_only_numbers: bool = all(table_card.is_number for table_card in table_cards)
     total: int = sum(table_card.number_value or 0 for table_card in table_cards)
     is_basra: bool = has_only_numbers and total <= SEVEN_OF_DIAMONDS_BASRA_LIMIT
-    return Capture(card, tuple(table_cards), is_basra=is_basra)
+    swept: tuple[Card, ...] = tuple(table_cards)
+    return Capture(card, swept, is_basra=is_basra, groups=(swept,))
 
 
 def _capture_by_rank(card: Card, table_cards: Sequence[Card]) -> Capture:
@@ -109,7 +117,8 @@ def _capture_by_rank(card: Card, table_cards: Sequence[Card]) -> Capture:
     captured: tuple[Card, ...] = tuple(
         table_card for table_card in table_cards if table_card.rank is card.rank
     )
-    return Capture(card, captured, is_basra=_clears_table(captured, table_cards))
+    groups: tuple[tuple[Card, ...], ...] = tuple((matching,) for matching in captured)
+    return Capture(card, captured, is_basra=_clears_table(captured, table_cards), groups=groups)
 
 
 def _capture_by_value(card: Card, value: int, table_cards: Sequence[Card]) -> Capture:
@@ -118,7 +127,11 @@ def _capture_by_value(card: Card, value: int, table_cards: Sequence[Card]) -> Ca
     captured: tuple[Card, ...] = tuple(
         table_card for position, table_card in enumerate(table_cards) if position in best.positions
     )
-    return Capture(card, captured, is_basra=_clears_table(captured, table_cards))
+    groups: tuple[tuple[Card, ...], ...] = tuple(
+        tuple(table_cards[position] for position in sorted(group))
+        for group in sorted(best.groups, key=min)
+    )
+    return Capture(card, captured, is_basra=_clears_table(captured, table_cards), groups=groups)
 
 
 def _clears_table(captured: Sequence[Card], table_cards: Sequence[Card]) -> bool:
@@ -133,10 +146,12 @@ class _Selection:
     Attributes:
         positions: Positions in the table, where a lower position is an older card.
         points: The card points of the chosen cards, used to break ties.
+        groups: The same positions, split into the groups that were chosen.
     """
 
     positions: frozenset[int]
     points: int
+    groups: tuple[frozenset[int], ...] = ()
 
     def with_group(self, group: frozenset[int], group_points: int) -> _Selection:
         """Return this selection with one more group added.
@@ -148,7 +163,7 @@ class _Selection:
         Returns:
             A new selection; this one is not changed.
         """
-        return _Selection(self.positions | group, self.points + group_points)
+        return _Selection(self.positions | group, self.points + group_points, (*self.groups, group))
 
     def is_better_than(self, other: _Selection) -> bool:
         """Compare two selections using the tie-break order in the module docstring.

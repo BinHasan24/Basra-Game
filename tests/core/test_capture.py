@@ -180,3 +180,51 @@ def test_number_card_capture_matches_brute_force(seed: int) -> None:
     ]
     expected: tuple[Card, ...] = _brute_force_capture(card, table_cards)
     assert find_capture(card, table_cards).captured == expected
+
+
+def test_groups_show_the_match_and_the_sum_separately() -> None:
+    # The style-frame position: 8 matches the 8♣, and 3 + 5 adds up to 8.
+    capture: Capture = resolve("8d", "3h 8c 5d 7s KH")
+    assert capture.groups == (tuple(cards("3h 5d")), tuple(cards("8c")))
+
+
+def test_groups_of_six_on_three_three_two_four_are_both_pairs() -> None:
+    capture: Capture = resolve("6s", "3h 3d 2c 4s")
+    assert capture.groups == (tuple(cards("3h 3d")), tuple(cards("2c 4s")))
+
+
+def test_queen_takes_each_matching_queen_as_its_own_group() -> None:
+    capture: Capture = resolve("QS", "QH 5D QC")
+    assert capture.groups == (tuple(cards("QH")), tuple(cards("QC")))
+
+
+@pytest.mark.parametrize("card", ["JS", "7d"])
+def test_a_sweep_is_one_group_holding_the_whole_table(card: str) -> None:
+    capture: Capture = resolve(card, "5h KC 2d")
+    assert capture.groups == (tuple(cards("5h KC 2d")),)
+
+
+@pytest.mark.parametrize(("card", "table"), [("5s", "8h 9d"), ("JS", "")])
+def test_a_card_that_takes_nothing_has_no_groups(card: str, table: str) -> None:
+    assert resolve(card, table).groups == ()
+
+
+@pytest.mark.parametrize("seed", range(300))
+def test_number_card_groups_add_up_and_split_the_capture(seed: int) -> None:
+    rng: random.Random = random.Random(seed)
+    deck: list[Card] = full_deck()
+    rng.shuffle(deck)
+    card: Card = next(
+        candidate
+        for candidate in deck
+        if candidate.is_number and not candidate.is_seven_of_diamonds
+    )
+    table_cards: list[Card] = [table_card for table_card in deck if table_card != card][
+        : rng.randint(1, 8)
+    ]
+    capture: Capture = find_capture(card, table_cards)
+    for group in capture.groups:
+        assert sum(group_card.number_value or 0 for group_card in group) == card.number_value
+    flattened: list[Card] = [group_card for group in capture.groups for group_card in group]
+    assert sorted(flattened, key=table_cards.index) == list(capture.captured)
+    assert len(flattened) == len(set(flattened))
