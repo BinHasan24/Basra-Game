@@ -1,0 +1,222 @@
+"""Drawing the playing screen from what the current player may see.
+
+``TablePainter`` draws a ``TableState``: the player's ``PlayerView`` plus the names, the
+selected card and the last move. It only draws. The capture preview comes from the
+engine's ``find_capture``, never from rules written here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import pygame
+
+from basra.core.capture import Capture, find_capture
+from basra.core.cards import Card
+from basra.core.constants import ROUNDS_PER_HAND
+from basra.core.view import PlayerView
+from basra.gui import theme
+from basra.gui.assets import Fonts
+from basra.gui.cards import CardRenderer
+from basra.gui.layout import Layout
+from basra.gui.text import TextCache, wrap
+from basra.gui.tray import TrayBackground
+from basra.play.messages import card_name_lines, preview_line
+
+TITLE_ARABIC: str = "باصرة"
+
+
+@dataclass(frozen=True, slots=True)
+class TableState:
+    """Everything the playing screen shows.
+
+    Attributes:
+        view: What the current player may see.
+        names: Both players' names, in seat order.
+        selected: Position in the hand of the selected card, or ``None``.
+        last_move: What the previous player did, in words, or ``None``.
+        show_card_names: True to write each hand card's English name under it.
+    """
+
+    view: PlayerView
+    names: tuple[str, ...]
+    selected: int | None = None
+    last_move: str | None = None
+    show_card_names: bool = False
+
+    @property
+    def preview(self) -> Capture | None:
+        """What the selected card would take, from the engine, or ``None``."""
+        if self.selected is None or not 0 <= self.selected < len(self.view.hand):
+            return None
+        return find_capture(self.view.hand[self.selected], self.view.table_cards)
+
+
+class TablePainter:
+    """Draws the playing screen for one window size.
+
+    Args:
+        layout: The window geometry.
+    """
+
+    def __init__(self, layout: Layout) -> None:
+        self._layout: Layout = layout
+        self._fonts: Fonts = Fonts.for_layout(layout)
+        self._cards: CardRenderer = CardRenderer(layout)
+        self._tray: TrayBackground = TrayBackground(layout)
+        self._text: TextCache = TextCache()
+        self._veil: pygame.Surface = self._draw_veil()
+
+    def draw(self, surface: pygame.Surface, state: TableState) -> None:
+        """Draw the whole screen.
+
+        Args:
+            surface: The window surface.
+            state: What to show.
+        """
+        surface.blit(self._tray.surface(), (0, 0))
+        self._draw_header(surface, state)
+        self._draw_opponent(surface, state)
+        self._draw_table(surface, state)
+        self._draw_preview(surface, state.preview)
+        self._draw_hand(surface, state)
+        self._draw_last_move(surface, state.last_move)
+        self._draw_scores(surface, state)
+
+    def _draw_header(self, surface: pygame.Surface, state: TableState) -> None:
+        """The Arabic title, whose turn it is, and the hand, round and deck size."""
+        view: PlayerView = state.view
+        layout: Layout = self._layout
+        title: pygame.Surface = self._text.render(
+            self._fonts.title_arabic, TITLE_ARABIC, theme.BRASS
+        )
+        surface.blit(title, layout.point(theme.MARGIN, theme.HEADER_TOP))
+        turn: str = f"{state.names[view.seat]}'s turn"
+        surface.blit(
+            self._text.render(self._fonts.heading, turn, theme.TEXT),
+            layout.point(theme.MARGIN, theme.TURN_TOP),
+        )
+        status: str = (
+            f"Hand {view.hand_number}, round {view.round_number} of {ROUNDS_PER_HAND}. "
+            f"Deck {view.deck_size}."
+        )
+        surface.blit(
+            self._text.render(self._fonts.small, status, theme.TEXT_QUIET),
+            layout.point(theme.MARGIN, theme.STATUS_TOP),
+        )
+
+    def _draw_opponent(self, surface: pygame.Surface, state: TableState) -> None:
+        """The opponent's cards face down, and how many there are."""
+        rects: list[pygame.Rect] = self._layout.opponent_rects(state.view.opponent_card_count)
+        for rect in rects:
+            surface.blit(self._cards.back(rect.size), rect)
+        if not rects:
+            return
+        opponent: str = state.names[1 - state.view.seat]
+        count: str = "1 card" if len(rects) == 1 else f"{len(rects)} cards"
+        words: pygame.Surface = self._text.render(
+            self._fonts.small, f"{opponent}, {count}", theme.TEXT
+        )
+        padding: int = self._layout.px(theme.LABEL_PADDING)
+        label: pygame.Rect = words.get_rect().inflate(2 * padding, padding)
+        label.midleft = (rects[-1].right + self._layout.px(theme.CARD_GAP), rects[-1].centery)
+        pygame.draw.rect(surface, theme.PANEL, label, border_radius=label.height // 2)
+        surface.blit(words, words.get_rect(center=label.center))
+
+    def _draw_table(self, surface: pygame.Surface, state: TableState) -> None:
+        """The table cards; during a preview, taken cards rise with a ring, others dim."""
+        table: tuple[Card, ...] = state.view.table_cards
+        preview: Capture | None = state.preview
+        taken: set[int] = set()
+        if preview is not None:
+            taken = {index for index, card in enumerate(table) if card in preview.captured}
+        for index, rect in enumerate(self._layout.table_rects(len(table), raised=taken)):
+            surface.blit(self._cards.face(table[index]), rect)
+            if index in taken:
+                self._draw_ring(surface, rect)
+            elif preview is not None:
+                surface.blit(self._veil, rect)
+
+    def _draw_preview(self, surface: pygame.Surface, preview: Capture | None) -> None:
+        """The pill under the table that says what the selected card would do."""
+        if preview is None:
+            return
+        words: pygame.Surface = self._text.render(
+            self._fonts.body, preview_line(preview), theme.BRASS
+        )
+        pill: pygame.Rect = self._layout.preview_rect(words.get_width())
+        radius: int = pill.height // 2
+        pygame.draw.rect(surface, theme.PANEL, pill, border_radius=radius)
+        pygame.draw.rect(surface, theme.BRASS, pill, self._layout.px(2), radius)
+        surface.blit(words, words.get_rect(center=pill.center))
+
+    def _draw_hand(self, surface: pygame.Surface, state: TableState) -> None:
+        """The current player's cards; the selected one is lifted and ringed."""
+        hand: tuple[Card, ...] = state.view.hand
+        for index, rect in enumerate(self._layout.hand_rects(len(hand), state.selected)):
+            surface.blit(self._cards.face(hand[index]), rect)
+            if index == state.selected:
+                self._draw_ring(surface, rect)
+            if state.show_card_names:
+                self._draw_card_name(surface, hand[index], rect)
+
+    def _draw_card_name(self, surface: pygame.Surface, card: Card, rect: pygame.Rect) -> None:
+        """Write a card's English name on two lines under it."""
+        top: int = rect.bottom + self._layout.px(theme.NAME_GAP)
+        for line in card_name_lines(card):
+            words: pygame.Surface = self._text.render(self._fonts.small, line, theme.TEXT_QUIET)
+            surface.blit(words, words.get_rect(midtop=(rect.centerx, top)))
+            top += words.get_height()
+
+    def _draw_last_move(self, surface: pygame.Surface, last_move: str | None) -> None:
+        """What the previous player did, wrapped, at the bottom left."""
+        if last_move is None:
+            return
+        left, top = self._layout.point(theme.MARGIN, theme.LAST_MOVE_TOP)
+        label: pygame.Surface = self._text.render(self._fonts.small, "Last move", theme.TEXT_QUIET)
+        surface.blit(label, (left, top))
+        top += label.get_height() + self._layout.px(theme.LINE_GAP)
+        for line in wrap(last_move, self._fonts.body, self._layout.px(theme.LAST_MOVE_WIDTH)):
+            words: pygame.Surface = self._text.render(self._fonts.body, line, theme.TEXT)
+            surface.blit(words, (left, top))
+            top += words.get_height()
+
+    def _draw_scores(self, surface: pygame.Surface, state: TableState) -> None:
+        """One plate per seat with the name and the score; the current seat in brass."""
+        padding: int = self._layout.px(theme.PANEL_PADDING)
+        radius: int = self._layout.px(theme.PANEL_RADIUS)
+        for seat, plate in enumerate(self._layout.score_rects()):
+            edge: theme.Color = theme.BRASS if seat == state.view.seat else theme.PANEL_EDGE
+            pygame.draw.rect(surface, theme.PANEL, plate, border_radius=radius)
+            pygame.draw.rect(surface, edge, plate, self._layout.px(1.5), radius)
+            name: pygame.Surface = self._text.render(
+                self._fonts.heading, state.names[seat], theme.TEXT
+            )
+            surface.blit(name, name.get_rect(midleft=(plate.left + padding, plate.centery)))
+            score: pygame.Surface = self._text.render(
+                self._fonts.heading, f"{state.view.scores[seat]} pts", theme.BRASS
+            )
+            surface.blit(score, score.get_rect(midright=(plate.right - padding, plate.centery)))
+
+    def _draw_ring(self, surface: pygame.Surface, rect: pygame.Rect) -> None:
+        """A brass ring just outside a card, marking it as selected or taken."""
+        gap: int = self._layout.px(theme.RING_GAP)
+        ring: pygame.Rect = rect.inflate(2 * gap, 2 * gap)
+        pygame.draw.rect(
+            surface,
+            theme.BRASS,
+            ring,
+            self._layout.px(theme.RING_WIDTH),
+            self._layout.px(theme.CARD_RADIUS + theme.RING_GAP),
+        )
+
+    def _draw_veil(self) -> pygame.Surface:
+        """A translucent card-shaped shade that dims a card left on the table."""
+        veil: pygame.Surface = pygame.Surface(self._layout.card_size, pygame.SRCALPHA)
+        pygame.draw.rect(
+            veil,
+            (*theme.SHADOW, theme.DIM_ALPHA),
+            veil.get_rect(),
+            border_radius=self._layout.px(theme.CARD_RADIUS),
+        )
+        return veil
