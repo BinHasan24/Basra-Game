@@ -1,0 +1,35 @@
+# Runs the four checks from docs/CODING_STANDARDS.md on every pull request and on every
+# push to main, on Windows, macOS and Linux with Python 3.14. The GUI tests need no
+# screen or sound card: SDL's dummy drivers stand in for both.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install the game and the dev tools
+        run: python -m pip install -e ".[dev]"
+      - name: ruff format
+        run: ruff format --check .
+      - name: ruff check
+        run: ruff check .
+      - name: mypy
+        run: mypy src
+      - name: pytest
+        run: pytest --cov=basra

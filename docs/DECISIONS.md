@@ -113,3 +113,12 @@ Newest decisions are added at the end.
 - **Why:** it has ready-made wheels for Python 3.14 on Windows, macOS and Linux, and its
   frame loop suits card animation. Upstream `pygame` has no 3.14 wheel and its source build
   fails. Both packages use the import name `pygame`, so only `pygame-ce` may be installed.
+
+### 14. CI from phase 2, on three operating systems
+
+- **Chosen:** a GitHub Actions workflow (`.github/workflows/checks.yml`) that runs the four
+  checks on Windows, macOS and Linux with Python 3.14, on every pull request and every push
+  to `main`.
+- **Alternatives:** add CI in phase 6, or run it on Linux only.
+- **Why:** it is the only real proof that the game installs and passes its tests on
+  Windows and macOS with Python 3.14, and it guards every phase, not just the last one.

@@ -124,7 +124,8 @@ python -m basra --log INFO                   # also show the game log
 
 ## Development
 
-Before every commit, run the four checks. All of them must pass:
+Before every commit, run the four checks. All of them must pass. GitHub Actions runs the
+same checks on Windows, macOS and Linux for every pull request:
 
 ```bash
 ruff format .
