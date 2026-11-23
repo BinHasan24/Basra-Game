@@ -103,3 +103,13 @@ Newest decisions are added at the end.
 - **Alternative:** import them from `conftest.py`.
 - **Why:** importing from `conftest.py` only works by accident of pytest's import mode.
   `pytest` now puts `tests/` on the path, so `from helpers import cards` always works.
+
+## Phase 2: GUI and Player vs Player
+
+### 13. pygame-ce for the graphical interface
+
+- **Chosen:** `pygame-ce` 2.5.8 or newer, used through `import pygame`.
+- **Alternatives:** tkinter, upstream `pygame`, PyQt, a web interface.
+- **Why:** it has ready-made wheels for Python 3.14 on Windows, macOS and Linux, and its
+  frame loop suits card animation. Upstream `pygame` has no 3.14 wheel and its source build
+  fails. Both packages use the import name `pygame`, so only `pygame-ce` may be installed.
