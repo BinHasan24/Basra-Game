@@ -15,6 +15,7 @@ from basra.console import ConsoleApp
 from basra.core.game import BasraGame
 from basra.gui.app import GuiApp
 from basra.play.match import Match
+from basra.play.settings import Settings
 
 # Ctrl+C or the end of the input stops the game without a traceback.
 STOP_EXCEPTIONS: tuple[type[BaseException], ...] = (KeyboardInterrupt, EOFError)
@@ -35,8 +36,14 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--card-names",
         action="store_true",
-        help="write the English names under your cards (the N key turns this on and off)",
+        help="write the English names under all your cards (the N key turns this on and off)",
     )
+    parser.add_argument(
+        "--no-hints",
+        action="store_true",
+        help="pointing at a card shows only its name, not what it would take (harder)",
+    )
+    parser.add_argument("--windowed", action="store_true", help="start in a window (F11 switches)")
     parser.add_argument("--log", default="WARNING", help="logging level, e.g. INFO or DEBUG")
     return parser.parse_args()
 
@@ -55,7 +62,12 @@ def main() -> None:
             print("\nGame stopped.")
         return
     try:
-        GuiApp(lambda: Match(BasraGame(args.names, rng=rng)), args.card_names).run()
+        settings: Settings = Settings(
+            capture_hints=not args.no_hints,
+            card_names=args.card_names,
+            full_screen=not args.windowed,
+        )
+        GuiApp(lambda: Match(BasraGame(args.names, rng=rng)), settings).run()
     except KeyboardInterrupt:
         print("\nGame stopped.")
     finally:

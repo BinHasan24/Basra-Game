@@ -10,6 +10,7 @@ import pytest
 
 from basra import __main__ as entry
 from basra.play.match import Match, Stage
+from basra.play.settings import Settings
 
 
 class FakeApp:
@@ -17,9 +18,9 @@ class FakeApp:
 
     made: ClassVar[list[FakeApp]] = []
 
-    def __init__(self, new_match: Callable[[], Match], show_card_names: bool = False) -> None:
+    def __init__(self, new_match: Callable[[], Match], settings: Settings) -> None:
         self.match: Match = new_match()
-        self.show_card_names: bool = show_card_names
+        self.settings: Settings = settings
         self.ran: bool = False
         FakeApp.made.append(self)
 
@@ -42,7 +43,7 @@ def test_the_window_opens_by_default_with_the_names_given(
     run_main(monkeypatch, "--names", "Ali", "Sara", "--card-names")
     app: FakeApp = FakeApp.made[-1]
     assert app.ran
-    assert app.show_card_names
+    assert app.settings == Settings(card_names=True)
     assert app.match.names == ("Ali", "Sara")
     assert app.match.stage is Stage.COVER
 
@@ -58,3 +59,9 @@ def test_console_plays_in_the_terminal_and_stops_cleanly_at_the_end_of_input(
     run_main(monkeypatch, "--console", "--seed", "1")
     assert not FakeApp.made
     assert "Game stopped." in capsys.readouterr().out
+
+
+def test_the_hard_and_windowed_options_reach_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeApp.made.clear()
+    run_main(monkeypatch, "--no-hints", "--windowed")
+    assert FakeApp.made[-1].settings == Settings(capture_hints=False, full_screen=False)

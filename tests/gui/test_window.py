@@ -10,6 +10,7 @@ import pytest
 from basra.gui.app import GuiApp, first_window_size
 from basra.gui.layout import Layout
 from basra.play.match import Stage
+from basra.play.settings import Settings
 from helpers import new_match, play_until
 
 SIZE: tuple[int, int] = (1600, 900)
@@ -28,6 +29,10 @@ def press(app: GuiApp, key: int) -> None:
 
 def click(app: GuiApp, point: tuple[int, int]) -> None:
     app.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
+
+
+def point(app: GuiApp, at: tuple[int, int]) -> None:
+    app.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=at, rel=(0, 0), buttons=(0, 0, 0)))
 
 
 def hand_card_centre(app: GuiApp, position: int) -> tuple[int, int]:
@@ -63,21 +68,39 @@ def test_a_number_key_chooses_and_enter_plays() -> None:
     assert app.match.last_move is not None
 
 
-def test_clicking_a_card_chooses_it_and_clicking_it_again_plays_it() -> None:
-    app: GuiApp = new_app()
-    click(app, (10, 10))  # any click lifts the cover
-    click(app, hand_card_centre(app, 2))
-    assert app.match.selected == 2
-    click(app, hand_card_centre(app, 2))
-    assert app.match.stage is Stage.COVER
-
-
-def test_clicking_beside_the_cards_clears_the_choice() -> None:
+def test_pointing_at_a_card_chooses_it_and_pointing_away_clears_it() -> None:
     app: GuiApp = new_app()
     press(app, pygame.K_SPACE)
-    press(app, pygame.K_1)
-    click(app, (5, 5))
+    point(app, hand_card_centre(app, 2))
+    assert app.match.selected == 2
+    point(app, (5, 5))
     assert app.match.selected is None
+
+
+def test_a_card_stays_chosen_while_it_rises_under_the_pointer() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    resting: pygame.Rect = Layout(*SIZE).hand_rects(len(app.match.view.hand))[1]
+    point(app, (resting.centerx, resting.bottom - 3))  # the bottom edge, below the lifted card
+    assert app.match.selected == 1
+    point(app, (resting.centerx, resting.bottom - 4))
+    assert app.match.selected == 1
+
+
+def test_one_click_on_a_card_plays_it() -> None:
+    app: GuiApp = new_app()
+    click(app, (10, 10))  # any click lifts the cover
+    card = app.match.view.hand[2]
+    click(app, hand_card_centre(app, 2))
+    assert app.match.stage is Stage.COVER
+    assert app.match.last_turn is not None
+    assert app.match.last_turn.capture.card == card
+
+
+def test_clicking_beside_the_cards_plays_nothing() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    click(app, (5, 5))
     assert app.match.stage is Stage.TURN
 
 
@@ -101,9 +124,19 @@ def test_escape_clears_the_choice() -> None:
 def test_n_turns_the_card_names_on_and_off() -> None:
     app: GuiApp = new_app()
     press(app, pygame.K_n)
-    assert app.show_card_names
+    assert app.settings.card_names
     press(app, pygame.K_n)
-    assert not app.show_card_names
+    assert not app.settings.card_names
+
+
+def test_f11_switches_full_screen_before_and_after_the_window_opens() -> None:
+    app: GuiApp = GuiApp(lambda: new_match(26), Settings(full_screen=False))
+    press(app, pygame.K_F11)
+    assert app.settings.full_screen
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11))
+    pygame.event.post(pygame.event.Event(pygame.QUIT))
+    app.run()
+    assert not app.settings.full_screen
 
 
 def test_keys_that_choose_cards_do_nothing_on_the_cover() -> None:
@@ -139,9 +172,19 @@ def test_every_stage_is_drawn_and_a_new_size_is_followed(stage: Stage) -> None:
         assert surface.get_at((0, 0))[:3] != (255, 0, 255)
 
 
-def test_run_opens_the_window_and_returns_when_it_is_closed() -> None:
-    app: GuiApp = GuiApp(lambda: new_match(26))
+@pytest.mark.parametrize("full_screen", [True, False])
+def test_run_opens_the_window_and_returns_when_it_is_closed(full_screen: bool) -> None:
+    app: GuiApp = GuiApp(lambda: new_match(26), Settings(full_screen=full_screen))
     pygame.event.post(pygame.event.Event(pygame.QUIT))
     app.run()
     assert not app.running
     assert pygame.display.get_surface() is not None
+
+
+def test_with_hints_off_pointing_still_chooses_but_shows_no_capture() -> None:
+    app: GuiApp = GuiApp(lambda: new_match(26), Settings(capture_hints=False))
+    app.draw(pygame.Surface(SIZE))
+    press(app, pygame.K_SPACE)
+    point(app, hand_card_centre(app, 0))
+    assert app.match.selected == 0
+    app.draw(pygame.Surface(SIZE))  # draws the name only; the preview is off

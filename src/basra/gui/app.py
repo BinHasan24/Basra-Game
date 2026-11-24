@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pygame
 
@@ -25,6 +25,7 @@ from basra.gui.screens import ScreenPainter
 from basra.gui.table_painter import TablePainter, TableState
 from basra.gui.tray import TrayBackground
 from basra.play.match import Match, Stage
+from basra.play.settings import Settings
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -34,8 +35,8 @@ WINDOW_SHARE: float = 0.9
 """The first window fills this share of the desktop, keeping the design's proportions."""
 LEFT_BUTTON: int = 1
 TURN_HINT: str = (
-    "Click a card to see what it takes, then click it again to play it. "
-    "Keys: 1 to 4 choose, Enter plays, N shows card names."
+    "Point at a card to see it, click to play it. Keys: 1 to 4 choose, Enter plays, "
+    "N shows all card names, F11 switches full screen."
 )
 _CHOICE_KEYS: dict[int, int] = {
     **{pygame.K_1 + position: position for position in range(CARDS_PER_DEAL)},
@@ -81,15 +82,16 @@ class GuiApp:
 
     Args:
         new_match: Makes a new match; called at the start and for every new game.
-        show_card_names: True to write the English names under the hand from the start.
+        settings: How the game is shown; the keys N and F11 change it while playing.
     """
 
-    def __init__(self, new_match: Callable[[], Match], show_card_names: bool = False) -> None:
+    def __init__(self, new_match: Callable[[], Match], settings: Settings | None = None) -> None:
         self._new_match: Callable[[], Match] = new_match
         self._match: Match = new_match()
-        self._show_card_names: bool = show_card_names
+        self._settings: Settings = settings if settings is not None else Settings()
         self._running: bool = True
         self._painters: _Painters | None = None
+        self._screen: pygame.Surface | None = None
 
     @property
     def match(self) -> Match:
@@ -102,28 +104,39 @@ class GuiApp:
         return self._running
 
     @property
-    def show_card_names(self) -> bool:
-        """True if the English names are written under the hand."""
-        return self._show_card_names
+    def settings(self) -> Settings:
+        """How the game is shown now."""
+        return self._settings
 
     def run(self) -> None:
         """Open the window and play until it is closed."""
         # On Windows with display scaling, this keeps text sharp instead of blurred.
         os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
-        pygame.init()
-        desktop: tuple[int, int] = pygame.display.get_desktop_sizes()[0]
-        screen: pygame.Surface = pygame.display.set_mode(
-            first_window_size(desktop), pygame.RESIZABLE
-        )
+        pygame.display.init()
+        pygame.font.init()
         pygame.display.set_caption(WINDOW_TITLE)
-        logger.info("Window opened at %d x %d", *screen.get_size())
+        self._open_window()
         clock: pygame.time.Clock = pygame.time.Clock()
         while self._running:
             for event in pygame.event.get():
                 self.handle(event)
-            self.draw(screen)
+            if self._screen is not None:
+                self.draw(self._screen)
             pygame.display.flip()
             clock.tick(FRAMES_PER_SECOND)
+
+    def _open_window(self) -> None:
+        """Open the window full screen or as a large window, as the settings say."""
+        if self._settings.full_screen:
+            self._screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        else:
+            desktop: tuple[int, int] = pygame.display.get_desktop_sizes()[0]
+            self._screen = pygame.display.set_mode(first_window_size(desktop), pygame.RESIZABLE)
+        logger.info(
+            "%s at %d x %d",
+            "Full screen" if self._settings.full_screen else "Window",
+            *self._screen.get_size(),
+        )
 
     def handle(self, event: pygame.event.Event) -> None:
         """React to one window event.
@@ -135,6 +148,8 @@ class GuiApp:
             self._running = False
         elif event.type == pygame.KEYDOWN:
             self._on_key(event.key)
+        elif event.type == pygame.MOUSEMOTION:
+            self._on_point(event.pos)
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == LEFT_BUTTON:
             self._on_click(event.pos)
 
@@ -160,7 +175,11 @@ class GuiApp:
     def _on_key(self, key: int) -> None:
         """Choose, move the choice, play, or go on, depending on the key and the stage."""
         if key == pygame.K_n:
-            self._show_card_names = not self._show_card_names
+            self._settings = replace(self._settings, card_names=not self._settings.card_names)
+        elif key == pygame.K_F11:
+            self._settings = replace(self._settings, full_screen=not self._settings.full_screen)
+            if self._screen is not None:  # only once the window is open
+                self._open_window()
         elif self._match.stage is not Stage.TURN:
             if key in _GO_ON_KEYS:
                 self._go_on()
@@ -179,22 +198,30 @@ class GuiApp:
         selected: int | None = self._match.selected
         self._match.select(0 if selected is None else (selected + step) % count)
 
+    def _card_at(self, point: Point) -> int | None:
+        """The hand card under the pointer during a turn, or ``None``."""
+        if self._match.stage is not Stage.TURN or self._painters is None:
+            return None
+        rects: list[pygame.Rect] = self._painters.layout.hand_hit_rects(len(self._match.view.hand))
+        return card_index_at(rects, point)
+
+    def _on_point(self, point: Point) -> None:
+        """Pointing at a card chooses it; moving off the cards clears the choice."""
+        if self._match.stage is not Stage.TURN:
+            return
+        pointed: int | None = self._card_at(point)
+        if pointed != self._match.selected:
+            self._match.select(pointed)
+
     def _on_click(self, point: Point) -> None:
-        """During a turn, choose a card or play the chosen one; otherwise go on."""
+        """During a turn, one click on a card plays it; on other screens a click goes on."""
         if self._match.stage is not Stage.TURN:
             self._go_on()
             return
-        if self._painters is None:
-            return
-        selected: int | None = self._match.selected
-        rects: list[pygame.Rect] = self._painters.layout.hand_rects(
-            len(self._match.view.hand), selected
-        )
-        clicked: int | None = card_index_at(rects, point)
-        if clicked is not None and clicked == selected:
-            self._match.play_selected()
-        else:
+        clicked: int | None = self._card_at(point)
+        if clicked is not None:
             self._match.select(clicked)
+            self._match.play_selected()
 
     def _go_on(self) -> None:
         """Leave a screen that waits for the players; after the winner, start a new game."""
@@ -223,6 +250,7 @@ class GuiApp:
             names=self._match.names,
             selected=self._match.selected,
             last_move=self._match.last_move,
-            show_card_names=self._show_card_names,
+            show_card_names=self._settings.card_names,
             hint=TURN_HINT,
+            hints=self._settings.capture_hints,
         )
