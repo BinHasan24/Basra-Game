@@ -12,7 +12,7 @@ from basra.core.capture import Capture
 from basra.core.game import BasraGame
 from basra.gui import theme
 from basra.gui.layout import Layout
-from basra.gui.table_painter import TablePainter, TableState
+from basra.gui.table_painter import TablePainter, TableState, group_color
 from helpers import SCREEN_SIZES
 
 LAYOUT: Layout = Layout(1600, 900)
@@ -100,3 +100,53 @@ def test_the_hint_is_drawn_only_when_given(painter: TablePainter) -> None:
     without: bytes = pixels(draw(painter, state), area)
     with_hint: bytes = pixels(draw(painter, replace(state, hint="Click a card")), area)
     assert without != with_hint
+
+
+def two_group_state(hints: bool = True) -> TableState:
+    """Seed 0 after two cards: the 10♣ in hand takes 7 + 3 and 10 from the table."""
+    game: BasraGame = BasraGame(("Hussein", "Sara"), rng=random.Random(0))
+    pick: random.Random = random.Random(0)
+    for _ in range(2):
+        game.play_card(pick.choice(game.current_view().hand))
+    view = game.current_view()
+    ten: int = next(index for index, card in enumerate(view.hand) if str(card) == "10♣")
+    return TableState(view, game.player_names, ten, hints=hints)
+
+
+def test_each_capture_group_has_its_own_colour(painter: TablePainter) -> None:
+    state: TableState = two_group_state()
+    preview: Capture | None = state.preview
+    assert preview is not None
+    assert len(preview.groups) == 2
+    surface: pygame.Surface = draw(painter, state)
+    table = state.view.table_cards
+    taken: set[int] = {index for index, card in enumerate(table) if card in preview.captured}
+    rects: list[pygame.Rect] = LAYOUT.table_rects(len(table), raised=taken)
+    for number, group in enumerate(preview.groups):
+        rect: pygame.Rect = rects[table.index(group[0])]
+        ring_x: int = rect.left - LAYOUT.px(theme.RING_GAP) + 1
+        assert surface.get_at((ring_x, rect.centery))[:3] == group_color(number)
+
+
+def test_with_hints_off_the_chosen_card_shows_nothing_about_the_table(
+    painter: TablePainter,
+) -> None:
+    hidden: TableState = two_group_state(hints=False)
+    assert hidden.preview is None
+    unchosen: TableState = replace(hidden, selected=None)
+    table_area: pygame.Rect = LAYOUT.rect((0, 150, theme.DESIGN_WIDTH, 500))
+    assert pixels(draw(painter, hidden), table_area) == pixels(draw(painter, unchosen), table_area)
+
+
+def test_the_chosen_card_is_named_under_it(painter: TablePainter) -> None:
+    state: TableState = two_group_state(hints=False)
+    assert state.selected is not None
+    card: pygame.Rect = LAYOUT.hand_rects(len(state.view.hand), state.selected)[state.selected]
+    below: pygame.Rect = pygame.Rect(card.left, card.bottom + 4, card.width, 30)
+    named: bytes = pixels(draw(painter, state), below)
+    assert named != pixels(draw(painter, replace(state, selected=None)), below)
+
+
+@pytest.mark.parametrize("group", range(6))
+def test_group_colours_repeat_after_the_palette(group: int) -> None:
+    assert group_color(group) == theme.GROUP_COLOURS[group % len(theme.GROUP_COLOURS)]

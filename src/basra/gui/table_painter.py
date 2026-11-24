@@ -21,7 +21,7 @@ from basra.gui.cards import CardRenderer
 from basra.gui.layout import Layout
 from basra.gui.text import TextCache, wrap
 from basra.gui.tray import TrayBackground
-from basra.play.messages import card_name_lines, preview_line
+from basra.play.messages import card_name_lines, preview_parts
 
 TITLE_ARABIC: str = "باصرة"
 
@@ -35,8 +35,11 @@ class TableState:
         names: Both players' names, in seat order.
         selected: Position in the hand of the selected card, or ``None``.
         last_move: What the previous player did, in words, or ``None``.
-        show_card_names: True to write each hand card's English name under it.
+        show_card_names: True to write every hand card's English name under it. The chosen
+            card always shows its name.
         hint: How to play, shown under the status line, or ``None``.
+        hints: True to show what the chosen card would take; False shows only its name,
+            which makes the game harder.
     """
 
     view: PlayerView
@@ -45,10 +48,13 @@ class TableState:
     last_move: str | None = None
     show_card_names: bool = False
     hint: str | None = None
+    hints: bool = True
 
     @property
     def preview(self) -> Capture | None:
-        """What the selected card would take, from the engine, or ``None``."""
+        """What the chosen card would take, from the engine, or ``None`` (also with hints off)."""
+        if not self.hints:
+            return None
         if self.selected is None or not 0 <= self.selected < len(self.view.hand):
             return None
         return find_capture(self.view.hand[self.selected], self.view.table_cards)
@@ -72,6 +78,7 @@ class TablePainter:
         self._tray: TrayBackground = tray if tray is not None else TrayBackground(layout)
         self._text: TextCache = TextCache()
         self._veil: pygame.Surface = self._draw_veil()
+        self._glows: dict[theme.Color, pygame.Surface] = {}
 
     def draw(self, surface: pygame.Surface, state: TableState) -> None:
         """Draw the whole screen.
@@ -141,40 +148,61 @@ class TablePainter:
         surface.blit(words, words.get_rect(center=label.center))
 
     def _draw_table(self, surface: pygame.Surface, state: TableState) -> None:
-        """The table cards; during a preview, taken cards rise with a ring, others dim."""
+        """The table cards; in a preview, taken cards rise and glow, the others dim.
+
+        Each taken card glows in its group's colour, so "3 + 5" and "8" look different.
+        """
         table: tuple[Card, ...] = state.view.table_cards
         preview: Capture | None = state.preview
-        taken: set[int] = set()
+        group_of: dict[Card, int] = {}
         if preview is not None:
-            taken = {index for index, card in enumerate(table) if card in preview.captured}
+            group_of = {
+                card: number for number, group in enumerate(preview.groups) for card in group
+            }
+        taken: set[int] = {index for index, card in enumerate(table) if card in group_of}
         for index, rect in enumerate(self._layout.table_rects(len(table), raised=taken)):
-            surface.blit(self._cards.face(table[index]), rect)
-            if index in taken:
-                self._draw_ring(surface, rect)
-            elif preview is not None:
-                surface.blit(self._veil, rect)
+            card: Card = table[index]
+            if card in group_of:
+                color: theme.Color = group_color(group_of[card])
+                self._draw_glow(surface, rect, color)
+                surface.blit(self._cards.face(card), rect)
+                self._draw_ring(surface, rect, color)
+            else:
+                surface.blit(self._cards.face(card), rect)
+                if preview is not None:
+                    surface.blit(self._veil, rect)
 
     def _draw_preview(self, surface: pygame.Surface, preview: Capture | None) -> None:
-        """The pill under the table that says what the selected card would do."""
+        """The pill under the table that says what the chosen card would do.
+
+        Each group's numbers have the colour of that group's cards.
+        """
         if preview is None:
             return
-        words: pygame.Surface = self._text.render(
-            self._fonts.body, preview_line(preview), theme.BRASS
-        )
-        pill: pygame.Rect = self._layout.preview_rect(words.get_width())
+        pieces: list[pygame.Surface] = [
+            self._text.render(
+                self._fonts.body, text, theme.TEXT if group is None else group_color(group)
+            )
+            for text, group in preview_parts(preview)
+        ]
+        width: int = sum(piece.get_width() for piece in pieces)
+        pill: pygame.Rect = self._layout.preview_rect(width)
         radius: int = pill.height // 2
         pygame.draw.rect(surface, theme.PANEL, pill, border_radius=radius)
         pygame.draw.rect(surface, theme.BRASS, pill, self._layout.px(2), radius)
-        surface.blit(words, words.get_rect(center=pill.center))
+        left: int = pill.centerx - width // 2
+        for piece in pieces:
+            surface.blit(piece, piece.get_rect(midleft=(left, pill.centery)))
+            left += piece.get_width()
 
     def _draw_hand(self, surface: pygame.Surface, state: TableState) -> None:
-        """The current player's cards; the selected one is lifted and ringed."""
+        """The current player's cards; the chosen one is lifted, ringed and named."""
         hand: tuple[Card, ...] = state.view.hand
         for index, rect in enumerate(self._layout.hand_rects(len(hand), state.selected)):
             surface.blit(self._cards.face(hand[index]), rect)
             if index == state.selected:
-                self._draw_ring(surface, rect)
-            if state.show_card_names:
+                self._draw_ring(surface, rect, theme.BRASS)
+            if state.show_card_names or index == state.selected:
                 self._draw_card_name(surface, hand[index], rect)
 
     def _draw_card_name(self, surface: pygame.Surface, card: Card, rect: pygame.Rect) -> None:
@@ -215,17 +243,31 @@ class TablePainter:
             )
             surface.blit(score, score.get_rect(midright=(plate.right - padding, plate.centery)))
 
-    def _draw_ring(self, surface: pygame.Surface, rect: pygame.Rect) -> None:
-        """A brass ring just outside a card, marking it as selected or taken."""
+    def _draw_ring(self, surface: pygame.Surface, rect: pygame.Rect, color: theme.Color) -> None:
+        """A ring just outside a card, marking it as chosen or taken."""
         gap: int = self._layout.px(theme.RING_GAP)
         ring: pygame.Rect = rect.inflate(2 * gap, 2 * gap)
         pygame.draw.rect(
             surface,
-            theme.BRASS,
+            color,
             ring,
             self._layout.px(theme.RING_WIDTH),
             self._layout.px(theme.CARD_RADIUS + theme.RING_GAP),
         )
+
+    def _draw_glow(self, surface: pygame.Surface, rect: pygame.Rect, color: theme.Color) -> None:
+        """A soft coloured light behind a card the preview takes; blurred once per colour."""
+        spread: int = self._layout.px(theme.GLOW_SPREAD)
+        if color not in self._glows:
+            size: tuple[int, int] = rect.inflate(4 * spread, 4 * spread).size
+            glow: pygame.Surface = pygame.Surface(size, pygame.SRCALPHA)
+            body: pygame.Rect = glow.get_rect().inflate(-2 * spread, -2 * spread)
+            radius: int = self._layout.px(theme.CARD_RADIUS) + spread
+            pygame.draw.rect(glow, (*color, theme.GLOW_ALPHA), body, border_radius=radius)
+            self._glows[color] = pygame.transform.gaussian_blur(
+                glow, self._layout.px(theme.GLOW_BLUR)
+            )
+        surface.blit(self._glows[color], self._glows[color].get_rect(center=rect.center))
 
     def _draw_veil(self) -> pygame.Surface:
         """A translucent card-shaped shade that dims a card left on the table."""
@@ -237,3 +279,15 @@ class TablePainter:
             border_radius=self._layout.px(theme.CARD_RADIUS),
         )
         return veil
+
+
+def group_color(group: int) -> theme.Color:
+    """Return the colour of a capture group, repeating the palette if there are more groups.
+
+    Args:
+        group: The group's position in ``Capture.groups``.
+
+    Returns:
+        One of ``theme.GROUP_COLOURS``.
+    """
+    return theme.GROUP_COLOURS[group % len(theme.GROUP_COLOURS)]

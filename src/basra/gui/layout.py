@@ -133,6 +133,21 @@ class Layout:
         raised: tuple[int, ...] = () if selected is None else (selected,)
         return _lift(rects, raised, self.px(theme.SELECTED_LIFT))
 
+    def hand_hit_rects(self, count: int) -> list[pygame.Rect]:
+        """Return where the mouse counts as pointing at each hand card.
+
+        Each area covers the card both resting and lifted, so a card that rises under the
+        pointer stays pointed at instead of dropping back and flickering.
+
+        Args:
+            count: How many cards the player holds.
+
+        Returns:
+            One rectangle per card, in hand order.
+        """
+        lift: int = self.px(theme.SELECTED_LIFT)
+        return [rect.union(rect.move(0, -lift)) for rect in self.hand_rects(count)]
+
     def opponent_rects(self, count: int) -> list[pygame.Rect]:
         """Place the opponent's face-down cards, smaller, at the top of the tray.
 

@@ -106,3 +106,12 @@ def test_overlapping_cards_give_the_click_to_the_one_drawn_last() -> None:
 def test_px_never_rounds_a_positive_length_to_zero() -> None:
     assert Layout(160, 90).px(1) == 1
     assert Layout(160, 90).px(0) == 0
+
+
+def test_a_hand_card_stays_pointed_at_when_it_rises() -> None:
+    layout: Layout = Layout(1600, 900)
+    resting: pygame.Rect = layout.hand_rects(4)[2]
+    lifted: pygame.Rect = layout.hand_rects(4, selected=2)[2]
+    area: pygame.Rect = layout.hand_hit_rects(4)[2]
+    assert area.contains(resting)
+    assert area.contains(lifted)

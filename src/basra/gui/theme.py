@@ -47,6 +47,18 @@ RING_WIDTH: int = 3
 RING_GAP: int = 5
 DIM_ALPHA: int = 90
 """How strongly cards that stay on the table are dimmed during a preview (0-255)."""
+GROUP_COLOURS: tuple[Color, ...] = (
+    (226, 178, 98),
+    (96, 190, 176),
+    (214, 120, 132),
+    (150, 140, 220),
+)
+"""Brass, teal, rose, lavender: one per group of a capture, so "3 + 5" and "8" differ."""
+GLOW_ALPHA: int = 150
+"""Opacity of the coloured glow behind a card the preview takes (0-255)."""
+GLOW_SPREAD: int = 22
+"""How far the glow reaches beyond the card's edge."""
+GLOW_BLUR: int = 10
 OPPONENT_CARD_SCALE: float = 0.62
 """Opponent's face-down cards are drawn smaller than one's own."""
 LABEL_PADDING: int = 10
