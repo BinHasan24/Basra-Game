@@ -19,11 +19,13 @@ DESIGN_HEIGHT: int = 900
 
 SHADOW: Color = (20, 14, 11)
 """The dark room around the lamp's light."""
-LAMP_LIGHT: Color = (92, 62, 40)
+LAMP_LIGHT: Color = (78, 53, 34)
 """The warm pool of light on the table under the lamp."""
-COPPER_LIGHT: Color = (196, 118, 68)
-COPPER_DARK: Color = (112, 58, 32)
-COPPER_LINE: Color = (150, 82, 44)
+COPPER_LIGHT: Color = (167, 100, 58)
+"""The copper and the lamp were made 15 % darker on 24 Nov 2026, so the ivory cards stand
+out: card against tray went from 3.45:1 to 4.36:1 (docs/DECISIONS.md, decision 16)."""
+COPPER_DARK: Color = (95, 49, 27)
+COPPER_LINE: Color = (128, 70, 37)
 BRASS: Color = (226, 178, 98)
 TEXT: Color = (240, 220, 190)
 TEXT_QUIET: Color = (170, 140, 110)
