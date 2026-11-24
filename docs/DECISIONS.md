@@ -157,3 +157,15 @@ Newest decisions are added at the end.
 - **Why:** in the GUI it could only be tested with a window; in the engine it would mix screen
   matters into the rules. As its own class it is tested on its own (a soak of 1,000 games),
   and the bots of phase 3 plug into the same place, as docs/CODING_STANDARDS.md asks.
+
+### 18. The hands change places between turns, instead of a covering panel
+
+- **Chosen:** the table stays in view between turns. The hand just played goes up to the
+  opponent's place and the next hand comes down, both face down, around the tray; the next
+  player then clicks to turn their cards over. Chosen by the project owner on 24 Nov 2026 from
+  three samples.
+- **Alternatives:** a full-screen panel (the first version, rejected as heavy); turning the
+  cards over in place without the swap; a carved mashrabiya screen sliding over the hand.
+- **Why:** the table is public, so hiding it was never needed; only the hands are private.
+  The swap shows plainly whose turn it is. A test draws the hand-over frame by frame and
+  checks that no face of either hand is ever drawn.

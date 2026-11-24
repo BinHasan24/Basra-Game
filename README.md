@@ -127,7 +127,8 @@ python -m basra --log INFO                   # also show the game log
 
 How to play in the window:
 
-- A cover hides every hand between turns. Pass the computer, then press Space or click.
+- Between turns the hands change places face down. Pass the computer; the next player clicks
+  their cards (or presses Space) to turn them over.
 - Point at a card: it rises, shows its name, and shows what it would take, each group of the
   capture in its own colour. Click it once to play it. Keys: 1 to 4 (or the arrows) choose,
   Enter plays, Escape clears the choice, N shows all card names, F11 switches full screen.

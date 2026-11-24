@@ -124,8 +124,10 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 | `tray.py` | `TrayBackground`: the room, the lamp light and the copper tray, drawn once per window size |
 | `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
 | `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
-| `screens.py` | `ScreenPainter`: the cover between turns (no card shown), the hand scores and the winner, over the darkened tray |
-| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; painters are remade only when the window size changes |
+| `screens.py` | `ScreenPainter`: the hand scores and the winner, over the darkened tray |
+| `handover.py` | `HandoverPainter`: between turns the hands change places face down (around the tray, never over the table), then the next hand turns over in a wave |
+| `motion.py` | `Animation` (start and duration on the app's clock, progress from 0 to 1) and the easing curves; time-based, so speed does not depend on the frame rate |
+| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; it starts the hand-over movements and lets a click skip them; it reads time from a clock it is given, so tests control time; painters are remade only when the window size changes |
 
 ## `console/`: developer tool
 
