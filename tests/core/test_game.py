@@ -245,3 +245,35 @@ def test_game_needs_two_player_names() -> None:
 def test_first_dealer_must_be_a_seat() -> None:
     with pytest.raises(ValueError, match="first_dealer"):
         BasraGame(first_dealer=2)
+
+
+@pytest.mark.parametrize(
+    ("scores", "winning_score", "winner"),
+    [((50, 40), 51, None), ((51, 40), 51, 0), ((140, 152), 151, 1), ((160, 160), 151, None)],
+)
+def test_the_players_may_choose_other_points_to_win(
+    scores: tuple[int, int], winning_score: int, winner: int | None
+) -> None:
+    assert find_winner(scores, winning_score) == winner
+
+
+def test_a_game_to_fewer_points_ends_when_one_player_reaches_them() -> None:
+    game: BasraGame = BasraGame(rng=random.Random(6), winning_score=31)
+    assert game.winning_score == 31
+    while game.phase is not Phase.GAME_OVER:
+        if game.phase is Phase.HAND_OVER:
+            game.start_next_hand()
+        play_first_card(game)
+    winner: int | None = game.winner_seat
+    assert winner is not None
+    assert game.scores[winner] >= 31
+
+
+def test_the_default_points_to_win_are_101() -> None:
+    assert BasraGame().winning_score == 101
+
+
+@pytest.mark.parametrize("winning_score", [0, -5, 1001])
+def test_points_to_win_outside_1_to_1000_are_refused(winning_score: int) -> None:
+    with pytest.raises(ValueError, match="winning_score"):
+        BasraGame(winning_score=winning_score)

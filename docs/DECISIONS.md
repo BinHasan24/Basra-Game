@@ -169,3 +169,12 @@ Newest decisions are added at the end.
 - **Why:** the table is public, so hiding it was never needed; only the hands are private.
   The swap shows plainly whose turn it is. A test draws the hand-over frame by frame and
   checks that no face of either hand is ever drawn.
+
+### 19. The players may choose the points to win
+
+- **Chosen:** `BasraGame(winning_score=...)`, from 1 to 1,000, default 101; the README's
+  "Rule choices in this version" now says so. Approved by the project owner on 24 Nov 2026.
+- **Alternatives:** keep 101 fixed; offer only 51, 101 and 151.
+- **Why:** players agree on a shorter or longer game before starting, as at a real table. The
+  rule is one number passed to `find_winner`; every other rule is unchanged, and the old tests
+  still pass with the default.

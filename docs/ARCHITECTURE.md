@@ -56,7 +56,7 @@ __main__.py ──► console/ ──► core/
 | `scoring.py` | `card_points()`, `score_hand()`: the points of a finished hand and the carried most-cards bonus. `HandScore` and `HandResult` hold the results |
 | `player.py` | `Player`: one player's hand, captured pile, basras and score. Used only inside `core/` |
 | `view.py` | `PlayerView`: a frozen snapshot of what one player may see |
-| `game.py` | `BasraGame`: deals, turns, rounds, hands and the end of the game. `TurnResult` says what a played card did. `find_winner()` applies the 101-point rule |
+| `game.py` | `BasraGame`: deals, turns, rounds, hands and the end of the game. `TurnResult` says what a played card did. `find_winner()` applies the points-to-win rule (101 unless the players choose others) |
 
 ### How the classes work together
 

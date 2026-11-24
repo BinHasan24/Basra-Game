@@ -72,8 +72,9 @@ who made the last capture. This is not a basra.
 If both players have 26 cards, nobody gets the 30 points. They carry over, so the most cards
 in the next hand are worth 60.
 
-The first player to reach **101 points** wins. If both reach it in the same hand, the higher score wins.
-If the scores are equal, another hand is played.
+The first player to reach the **points to win** (101 unless the players choose otherwise) wins.
+If both reach it in the same hand, the higher score wins. If the scores are equal, another hand
+is played.
 
 ### Rule choices in this version
 
@@ -91,7 +92,9 @@ Basra has many local variants. This game makes these choices:
   captures everything, but it is not a basra.
 - If the cards are tied 26–26 again, the carried points keep growing: the most cards in the
   hand after two ties are worth 90, after three ties 120, and so on.
-- One game to 101 points. The best-of-five match from the full rules is not included.
+- One game, to **101 points** by default. Before the game the players may agree on other points
+  to win: 51, 151, 201 or any number from 1 to 1,000. The best-of-five match from the full rules
+  is not included.
 
 ## Game modes
 
