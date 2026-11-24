@@ -12,11 +12,11 @@ from basra.play.messages import (
     card_name,
     card_name_lines,
     carried_bonus_line,
-    handover_line,
     leftover_line,
     move_line,
     preview_line,
     preview_parts,
+    reveal_line,
     score_cells,
     turn_title,
     winner_line,
@@ -95,9 +95,9 @@ def test_a_capture_of_one_card_names_it_alone() -> None:
     assert move("Sara", "5s", "5h 8c") == "Sara played Five of Spades and took Five of Hearts."
 
 
-def test_the_cover_and_winner_lines_name_the_player() -> None:
+def test_the_turn_reveal_and_winner_lines_name_the_player() -> None:
     assert turn_title("Sara") == "Sara's turn"
-    assert "Sara" in handover_line("Sara")
+    assert reveal_line("Sara").startswith("Sara, click your cards")
     assert winner_line("Hussein") == "Hussein wins!"
 
 

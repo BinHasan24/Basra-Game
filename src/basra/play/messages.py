@@ -133,16 +133,16 @@ def turn_title(player_name: str) -> str:
     return f"{player_name}'s turn"
 
 
-def handover_line(player_name: str) -> str:
-    """Tell the players to hand over the computer before the next turn is shown.
+def reveal_line(player_name: str) -> str:
+    """Ask the next player to turn their cards over, once the computer is theirs.
 
     Args:
         player_name: Who plays next.
 
     Returns:
-        The instruction shown on the cover between turns.
+        The message on the plate above their face-down cards.
     """
-    return f"Pass the computer to {player_name}. Only {player_name} should look now."
+    return f"{player_name}, click your cards or press Space to turn them over"
 
 
 def leftover_line(player_name: str, card_count: int) -> str:

@@ -12,19 +12,24 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from enum import Enum, auto
 
 import pygame
 
 from basra.core.constants import CARDS_PER_DEAL
 from basra.gui import theme
 from basra.gui.assets import Fonts
+from basra.gui.handover import HandoverPainter, flip_duration, swap_duration
 from basra.gui.layout import Layout, Point, card_index_at
+from basra.gui.motion import Animation
 from basra.gui.screens import ScreenPainter
-from basra.gui.table_painter import TablePainter, TableState
+from basra.gui.table_painter import HandShown, TablePainter, TableState
 from basra.gui.tray import TrayBackground
 from basra.play.match import Match, Stage
+from basra.play.messages import reveal_line
 from basra.play.settings import Settings
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -68,13 +73,36 @@ class _Painters:
     layout: Layout
     table: TablePainter
     screens: ScreenPainter
+    handover: HandoverPainter
 
     @classmethod
     def for_size(cls, size: tuple[int, int]) -> _Painters:
         layout: Layout = Layout(*size)
         tray: TrayBackground = TrayBackground(layout)
         fonts: Fonts = Fonts.for_layout(layout)
-        return cls(layout, TablePainter(layout, tray, fonts), ScreenPainter(layout, tray, fonts))
+        table: TablePainter = TablePainter(layout, tray, fonts)
+        return cls(
+            layout, table, ScreenPainter(layout, tray, fonts), HandoverPainter(layout, table.cards)
+        )
+
+
+class _Move(Enum):
+    """The two movements of the hand-over between turns."""
+
+    SWAP = auto()
+    """The hands change places, face down."""
+    FLIP = auto()
+    """The next player's hand turns face up."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Motion:
+    """A hand-over movement in progress."""
+
+    move: _Move
+    animation: Animation
+    counts: tuple[int, int] = (0, 0)
+    """For a swap: cards in the hand that leaves and in the hand that arrives."""
 
 
 class GuiApp:
@@ -83,15 +111,23 @@ class GuiApp:
     Args:
         new_match: Makes a new match; called at the start and for every new game.
         settings: How the game is shown; the keys N and F11 change it while playing.
+        clock: Returns the time in seconds; tests pass a clock they control.
     """
 
-    def __init__(self, new_match: Callable[[], Match], settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        new_match: Callable[[], Match],
+        settings: Settings | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._new_match: Callable[[], Match] = new_match
         self._match: Match = new_match()
         self._settings: Settings = settings if settings is not None else Settings()
+        self._clock: Callable[[], float] = clock
         self._running: bool = True
         self._painters: _Painters | None = None
         self._screen: pygame.Surface | None = None
+        self._motion: _Motion | None = None
 
     @property
     def match(self) -> Match:
@@ -107,6 +143,11 @@ class GuiApp:
     def settings(self) -> Settings:
         """How the game is shown now."""
         return self._settings
+
+    @property
+    def is_moving(self) -> bool:
+        """True while the hands are changing places or turning over."""
+        return self._current_motion() is not None
 
     def run(self) -> None:
         """Open the window and play until it is closed."""
@@ -162,9 +203,9 @@ class GuiApp:
         painters: _Painters = self._painters_for(surface.get_size())
         stage: Stage = self._match.stage
         if stage is Stage.TURN:
-            painters.table.draw(surface, self._table_state())
+            self._draw_turn(surface, painters)
         elif stage is Stage.COVER:
-            painters.screens.draw_cover(surface, self._match)
+            self._draw_handover(surface, painters)
         elif stage is Stage.HAND_OVER:
             painters.screens.draw_hand_over(surface, self._match)
         else:
@@ -180,6 +221,8 @@ class GuiApp:
             self._settings = replace(self._settings, full_screen=not self._settings.full_screen)
             if self._screen is not None:  # only once the window is open
                 self._open_window()
+        elif self._current_motion() is not None:
+            self._motion = None  # any other key skips the movement
         elif self._match.stage is not Stage.TURN:
             if key in _GO_ON_KEYS:
                 self._go_on()
@@ -188,7 +231,7 @@ class GuiApp:
         elif key in _STEP_KEYS:
             self._step_choice(_STEP_KEYS[key])
         elif key in _GO_ON_KEYS:
-            self._match.play_selected()
+            self._play()
         elif key == pygame.K_ESCAPE:
             self._match.select(None)
 
@@ -200,7 +243,7 @@ class GuiApp:
 
     def _card_at(self, point: Point) -> int | None:
         """The hand card under the pointer during a turn, or ``None``."""
-        if self._match.stage is not Stage.TURN or self._painters is None:
+        if self._match.stage is not Stage.TURN or self._painters is None or self.is_moving:
             return None
         rects: list[pygame.Rect] = self._painters.layout.hand_hit_rects(len(self._match.view.hand))
         return card_index_at(rects, point)
@@ -215,21 +258,47 @@ class GuiApp:
 
     def _on_click(self, point: Point) -> None:
         """During a turn, one click on a card plays it; on other screens a click goes on."""
+        if self._current_motion() is not None:
+            self._motion = None  # a click skips the movement
+            return
         if self._match.stage is not Stage.TURN:
             self._go_on()
             return
         clicked: int | None = self._card_at(point)
         if clicked is not None:
             self._match.select(clicked)
-            self._match.play_selected()
+            self._play()
+
+    def _play(self) -> None:
+        """Play the chosen card; if the next player takes over, the hands change places."""
+        if self._match.play_selected() is None or self._match.stage is not Stage.COVER:
+            return
+        view = self._match.view
+        counts: tuple[int, int] = (view.opponent_card_count, len(view.hand))
+        self._motion = _Motion(
+            _Move.SWAP, Animation(self._clock(), swap_duration(max(counts))), counts
+        )
 
     def _go_on(self) -> None:
-        """Leave a screen that waits for the players; after the winner, start a new game."""
+        """Leave a screen that waits for the players; after the winner, start a new game.
+
+        On the hand-over, the next player's cards turn face up.
+        """
         if self._match.stage is Stage.GAME_OVER:
             self._match = self._new_match()
             logger.info("New game")
-        else:
-            self._match.confirm()
+            return
+        revealing: bool = self._match.stage is Stage.COVER
+        self._match.confirm()
+        if revealing:
+            duration: float = flip_duration(len(self._match.view.hand))
+            self._motion = _Motion(_Move.FLIP, Animation(self._clock(), duration))
+
+    def _current_motion(self) -> _Motion | None:
+        """The movement still in progress, forgetting one that has ended."""
+        if self._motion is not None and self._motion.animation.is_done(self._clock()):
+            self._motion = None
+        return self._motion
 
     # --- Drawing ------------------------------------------------------------
 
@@ -254,3 +323,34 @@ class GuiApp:
             hint=TURN_HINT,
             hints=self._settings.capture_hints,
         )
+
+    def _draw_turn(self, surface: pygame.Surface, painters: _Painters) -> None:
+        """The playing screen; while the hand turns over, its cards are drawn turning."""
+        motion: _Motion | None = self._current_motion()
+        if motion is None:
+            painters.table.draw(surface, self._table_state())
+            return
+        state: TableState = replace(self._table_state(), selected=None, hand_shown=HandShown.HIDDEN)
+        painters.table.draw(surface, state)
+        seconds: float = self._clock() - motion.animation.start
+        painters.handover.draw_flip(surface, seconds, self._match.view.hand)
+
+    def _draw_handover(self, surface: pygame.Surface, painters: _Painters) -> None:
+        """Between turns: the hands change places, then wait face down for a click.
+
+        Nothing here draws a face of either hand.
+        """
+        motion: _Motion | None = self._current_motion()
+        base: TableState = replace(self._table_state(), selected=None, hint=None)
+        if motion is not None and motion.move is _Move.SWAP:
+            hidden: TableState = replace(base, hand_shown=HandShown.HIDDEN, opponent_shown=False)
+            painters.table.draw(surface, hidden)
+            seconds: float = self._clock() - motion.animation.start
+            painters.handover.draw_swap(surface, seconds, motion.counts)
+            return
+        waiting: TableState = replace(
+            base,
+            hand_shown=HandShown.FACE_DOWN,
+            banner=reveal_line(self._match.current_name),
+        )
+        painters.table.draw(surface, waiting)

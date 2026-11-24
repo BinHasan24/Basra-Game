@@ -1,8 +1,8 @@
-"""Drawing the screens between turns: the cover, the hand's scores and the winner.
+"""Drawing the screens between hands: the hand's scores and the winner.
 
-They share one look: the tray in the background, darkened, and a panel in the middle. The
-cover shows no card at all, so the next player can take the computer without seeing the
-other hand. Every sentence comes from ``play.messages``; this module only places it.
+They share one look: the tray in the background, darkened, and a panel in the middle. Every
+sentence comes from ``play.messages``; this module only places it. (The hand-over between
+turns is drawn on the table itself, by ``handover.py``.)
 """
 
 from __future__ import annotations
@@ -22,14 +22,11 @@ from basra.play.match import Match
 from basra.play.messages import (
     SCORE_HEADINGS,
     carried_bonus_line,
-    handover_line,
     leftover_line,
     score_cells,
-    turn_title,
     winner_line,
 )
 
-COVER_HINT: str = "Press Space or click when you are ready."
 NEXT_HAND_HINT: str = "Press Space or click to deal the next hand."
 WINNER_HINT: str = "Press Space or click to see the winner."
 NEW_GAME_HINT: str = "Press Space or click for a new game, or close the window to stop."
@@ -42,7 +39,7 @@ def scores_line(names: Sequence[str], scores: Sequence[int]) -> str:
 
 
 class ScreenPainter:
-    """Draws the screens between turns for one window size.
+    """Draws the screens between hands for one window size.
 
     Args:
         layout: The window geometry.
@@ -63,22 +60,6 @@ class ScreenPainter:
         self._left: int = self._box.left + self._padding
         self._top: int = self._box.top
         """Where the next line goes; each piece below moves it down."""
-
-    def draw_cover(self, surface: pygame.Surface, match: Match) -> None:
-        """The cover: whose turn it is, and nothing of any hand.
-
-        Args:
-            surface: The window surface.
-            match: The match; only names, scores and the last move are read.
-        """
-        self._panel(surface)
-        name: str = match.current_name
-        self._title(surface, turn_title(name))
-        self._paragraph(surface, handover_line(name), theme.TEXT)
-        if match.last_move is not None:
-            self._paragraph(surface, f"Last move: {match.last_move}", theme.TEXT_QUIET)
-        self._paragraph(surface, scores_line(match.names, match.scores), theme.BRASS)
-        self._hint(surface, COVER_HINT)
 
     def draw_hand_over(self, surface: pygame.Surface, match: Match) -> None:
         """The scores of the hand that just ended, and the game totals.
