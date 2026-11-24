@@ -48,9 +48,9 @@ RING_GAP: int = 5
 DIM_ALPHA: int = 90
 """How strongly cards that stay on the table are dimmed during a preview (0-255)."""
 OPPONENT_CARD_SCALE: float = 0.62
+"""Opponent's face-down cards are drawn smaller than one's own."""
 LABEL_PADDING: int = 10
 """Padding inside the small dark labels drawn on the tray."""
-"""Opponent's face-down cards are drawn smaller than one's own."""
 TABLE_CARDS_PER_ROW: int = 6
 
 # --- The tray ---------------------------------------------------------------
