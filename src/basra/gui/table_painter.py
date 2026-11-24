@@ -104,7 +104,10 @@ class TablePainter:
         title: pygame.Surface = self._text.render(
             self._fonts.title_arabic, TITLE_ARABIC, theme.BRASS
         )
-        surface.blit(title, layout.point(theme.MARGIN, theme.HEADER_TOP))
+        right_edge: tuple[int, int] = layout.point(
+            theme.DESIGN_WIDTH - theme.MARGIN, theme.HEADER_TOP
+        )
+        surface.blit(title, title.get_rect(topright=right_edge))
         turn: str = f"{state.names[view.seat]}'s turn"
         surface.blit(
             self._text.render(self._fonts.heading, turn, theme.TEXT),

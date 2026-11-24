@@ -147,6 +147,24 @@ def test_the_chosen_card_is_named_under_it(painter: TablePainter) -> None:
     assert named != pixels(draw(painter, replace(state, selected=None)), below)
 
 
+def test_the_arabic_title_is_on_the_right(painter: TablePainter) -> None:
+    surface: pygame.Surface = draw(painter, demo_state(None))
+    right: pygame.Rect = LAYOUT.rect((theme.DESIGN_WIDTH - 200, theme.HEADER_TOP, 160, 60))
+    left: pygame.Rect = LAYOUT.rect((theme.MARGIN, theme.HEADER_TOP, 160, 60))
+    brass: int = sum(
+        1
+        for x in range(right.left, right.right)
+        for y in range(right.top, right.bottom)
+        if surface.get_at((x, y))[:3] == theme.BRASS
+    )
+    assert brass > 50
+    assert all(
+        surface.get_at((x, y))[:3] != theme.BRASS
+        for x in range(left.left, left.right, 3)
+        for y in range(left.top, left.bottom, 3)
+    )
+
+
 @pytest.mark.parametrize("group", range(6))
 def test_group_colours_repeat_after_the_palette(group: int) -> None:
     assert group_color(group) == theme.GROUP_COLOURS[group % len(theme.GROUP_COLOURS)]
