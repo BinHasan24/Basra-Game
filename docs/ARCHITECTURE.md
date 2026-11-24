@@ -101,6 +101,7 @@ PLAYING ──(last card of the hand)──► HAND_OVER ──(start_next_hand)
 | Module | Responsibility |
 |---|---|
 | `messages.py` | Every sentence the players read: card names, the capture preview (from `Capture.groups`), the last move, the cover, the hand-score cells and the winner |
+| `settings.py` | `Settings`: capture hints, card names, full screen; one frozen value the window reads |
 | `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
 
 How a turn flows: the GUI turns a click into `Match.select(position)`; a second click on the
@@ -124,7 +125,7 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 | `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
 | `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
 | `screens.py` | `ScreenPainter`: the cover between turns (no card shown), the hand scores and the winner, over the darkened tray |
-| `app.py` | `GuiApp`: the window and the frame loop; each click or key becomes one `Match` call, each frame draws the match's stage; painters are remade only when the window size changes |
+| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; painters are remade only when the window size changes |
 
 ## `console/`: developer tool
 

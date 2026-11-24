@@ -118,7 +118,9 @@ pip install -e ".[dev]"
 ```bash
 python -m basra
 python -m basra --names Ali Sara --seed 42   # player names and repeatable deals
-python -m basra --card-names                 # English card names under your cards
+python -m basra --no-hints                   # harder: pointing shows only the card's name
+python -m basra --card-names                 # English names under all your cards
+python -m basra --windowed                   # start in a window instead of full screen
 python -m basra --console                    # the text version, a developer tool
 python -m basra --log INFO                   # also show the game log
 ```
@@ -126,8 +128,9 @@ python -m basra --log INFO                   # also show the game log
 How to play in the window:
 
 - A cover hides every hand between turns. Pass the computer, then press Space or click.
-- Click a card to see what it would take; click it again to play it. Or press 1 to 4 (or the
-  arrows) to choose and Enter to play. Escape clears the choice; N shows the card names.
+- Point at a card: it rises, shows its name, and shows what it would take, each group of the
+  capture in its own colour. Click it once to play it. Keys: 1 to 4 (or the arrows) choose,
+  Enter plays, Escape clears the choice, N shows all card names, F11 switches full screen.
 - After each hand the scores are shown; Space or a click deals the next hand.
 
 ## Development
