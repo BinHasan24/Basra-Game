@@ -41,8 +41,9 @@ phase 2: it holds what the GUI, the bots and the console share and needs no scre
 no network and no file access. Everything else depends on `core/`, never the other way.
 
 ```
+__main__.py ──► gui/ ──► play/ ──► core/
 __main__.py ──► console/ ──► core/
-gui/ ──► play/ ──► core/          (later)  bots/ ──► core/
+(phase 3)  bots/ ──► core/
 ```
 
 ## `core/`: the game engine
@@ -99,7 +100,14 @@ PLAYING ──(last card of the hand)──► HAND_OVER ──(start_next_hand)
 
 | Module | Responsibility |
 |---|---|
-| `messages.py` | Card names in English (`card_name`, `card_name_lines`) and the capture preview sentence (`preview_line`), built from `Capture.groups` |
+| `messages.py` | Every sentence the players read: card names, the capture preview (from `Capture.groups`), the last move, the cover, the hand-score cells and the winner |
+| `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
+
+How a turn flows: the GUI turns a click into `Match.select(position)`; a second click on the
+same card calls `Match.play_selected()`, which calls `BasraGame.play_card` and moves to the
+cover (or to the hand scores after the last card). The GUI then draws whatever stage the match
+is in. Nothing in `play/` imports pygame, so the whole flow is tested without a window,
+including a soak test of 1,000 random games.
 
 ## `gui/`: drawing and input
 
@@ -115,6 +123,8 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 | `tray.py` | `TrayBackground`: the room, the lamp light and the copper tray, drawn once per window size |
 | `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
 | `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
+| `screens.py` | `ScreenPainter`: the cover between turns (no card shown), the hand scores and the winner, over the darkened tray |
+| `app.py` | `GuiApp`: the window and the frame loop; each click or key becomes one `Match` call, each frame draws the match's stage; painters are remade only when the window size changes |
 
 ## `console/`: developer tool
 
@@ -124,11 +134,13 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 
 ## `__main__.py`
 
-Reads the command line (`--names`, `--seed`, `--log`), configures logging once,
-creates the game with a `random.Random(seed)` and starts the console.
+Reads the command line (`--names`, `--seed`, `--console`, `--card-names`, `--log`),
+configures logging once, creates one `random.Random(seed)` for the session, and opens the
+window (`GuiApp`) or, with `--console`, the text version. It is the only module that prints.
 
 ## `tests/`
 
 The folders mirror `src/basra/`. `helpers.py` has `cards("10h 4d QS")` to write cards
-as text and `StackedRandom`, which puts the deck in a chosen order so a test can set
-up an exact deal. No test uses the network or a screen.
+as text, `StackedRandom`, which puts the deck in a chosen order so a test can set
+up an exact deal, and `new_match` / `play_until` to play a match forward to a stage. No
+test uses the network or a screen: the GUI tests run pygame with its dummy video driver.

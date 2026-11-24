@@ -113,14 +113,22 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
-The graphical interface is not ready yet. Until it is, `python -m basra` starts a text
-version for two players at one terminal. It is a developer tool for trying the game engine.
+`python -m basra` opens the game window for two players on one computer:
 
 ```bash
 python -m basra
-python -m basra --names Ali Sara --seed 42   # player names and a repeatable deal
+python -m basra --names Ali Sara --seed 42   # player names and repeatable deals
+python -m basra --card-names                 # English card names under your cards
+python -m basra --console                    # the text version, a developer tool
 python -m basra --log INFO                   # also show the game log
 ```
+
+How to play in the window:
+
+- A cover hides every hand between turns. Pass the computer, then press Space or click.
+- Click a card to see what it would take; click it again to play it. Or press 1 to 4 (or the
+  arrows) to choose and Enter to play. Escape clears the choice; N shows the card names.
+- After each hand the scores are shown; Space or a click deals the next hand.
 
 ## Development
 
@@ -134,10 +142,13 @@ mypy src
 pytest --cov=basra
 ```
 
-The code is organised in `src/basra/core/` (the game engine) and `src/basra/console/`
-(the text version). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module,
+The code is organised in `src/basra/core/` (the game engine), `src/basra/play/` (the
+match flow, without pygame), `src/basra/gui/` (the window) and `src/basra/console/` (the
+text version). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module,
 and [docs/DECISIONS.md](docs/DECISIONS.md) for why it is built this way.
 
 ## Credits
 
 - Rules: [Basra on pagat.com](https://www.pagat.com/fishing/basra.html), by John McLeod.
+- Card faces: Chris Aguilar's Vectorized Playing Cards (LGPL-3.0); fonts: IBM Plex Sans
+  Condensed and Aref Ruqaa (SIL OFL). Details and licences in [docs/ASSETS.md](docs/ASSETS.md).

@@ -146,3 +146,14 @@ Newest decisions are added at the end.
   the copper look; red against black stays at 3.12:1 after ageing and the cards stand out
   from the tray at 4.36:1. PNGs keep the game free of an SVG library; the LGPL's conditions
   are met as described in `docs/ASSETS.md`.
+
+### 17. A match controller between the engine and the window
+
+- **Chosen:** `play.match.Match`, a small controller without pygame. It adds what the engine
+  does not know: two people share one screen, so a cover hides every hand between turns, and
+  the scores wait after each hand. The window turns each event into one `Match` call and
+  draws the current `Stage`.
+- **Alternatives:** keep this flow inside the GUI class; or add it to `BasraGame`.
+- **Why:** in the GUI it could only be tested with a window; in the engine it would mix screen
+  matters into the rules. As its own class it is tested on its own (a soak of 1,000 games),
+  and the bots of phase 3 plug into the same place, as docs/CODING_STANDARDS.md asks.
