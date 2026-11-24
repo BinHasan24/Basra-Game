@@ -7,8 +7,11 @@ shown under the cards when the player turns that setting on.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from basra.core.capture import Capture
 from basra.core.cards import Card, Rank
+from basra.core.scoring import HandScore
 
 _RANK_NAMES: dict[Rank, str] = {
     Rank.ACE: "Ace",
@@ -73,3 +76,95 @@ def preview_line(capture: Capture) -> str:
         ]
         text = f"{played} takes {' and '.join(parts)}"
     return f"{text}. Basra!" if capture.is_basra else text
+
+
+def _join_names(cards: Sequence[Card]) -> str:
+    """Name cards in a sentence: "A", "A and B", "A, B and C"."""
+    names: list[str] = [card_name(card) for card in cards]
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def move_line(player_name: str, capture: Capture) -> str:
+    """Say what a player just did, for the last-move line.
+
+    Args:
+        player_name: Who played.
+        capture: What the played card did.
+
+    Returns:
+        For example ``"Sara played Eight of Spades and took Two of Hearts."``. A jack or
+        the 7 of diamonds takes "the whole table"; a basra adds ``" Basra!"``.
+    """
+    played: str = f"{player_name} played {card_name(capture.card)}"
+    if not capture.captures_anything:
+        return f"{played} to the table."
+    if capture.card.is_jack or capture.card.is_seven_of_diamonds:
+        text: str = f"{played} and took the whole table."
+    else:
+        text = f"{played} and took {_join_names(capture.captured)}."
+    return f"{text} Basra!" if capture.is_basra else text
+
+
+def turn_title(player_name: str) -> str:
+    """Return the heading of a player's turn, e.g. ``"Sara's turn"``."""
+    return f"{player_name}'s turn"
+
+
+def handover_line(player_name: str) -> str:
+    """Tell the players to hand over the computer before the next turn is shown.
+
+    Args:
+        player_name: Who plays next.
+
+    Returns:
+        The instruction shown on the cover between turns.
+    """
+    return f"Pass the computer to {player_name}. Only {player_name} should look now."
+
+
+def leftover_line(player_name: str, card_count: int) -> str:
+    """Say who received the cards left on the table at the end of a hand.
+
+    Args:
+        player_name: The last player who captured.
+        card_count: How many cards were left.
+
+    Returns:
+        For example ``"Hussein takes the 3 cards left on the table."``.
+    """
+    cards: str = "card" if card_count == 1 else "cards"
+    return f"{player_name} takes the {card_count} {cards} left on the table."
+
+
+SCORE_HEADINGS: tuple[str, ...] = ("Cards", "Card points", "Basras", "Most cards", "This hand")
+"""Column headings of the hand summary, in the order of ``score_cells``."""
+
+
+def score_cells(score: HandScore) -> tuple[str, ...]:
+    """Return one player's hand score as the cells of the summary table.
+
+    Args:
+        score: The player's score for the hand.
+
+    Returns:
+        The values under ``SCORE_HEADINGS``; basras show their count and their points.
+    """
+    return (
+        str(score.card_count),
+        str(score.card_points),
+        f"{score.basra_count} ({score.basra_points})",
+        str(score.most_cards_points),
+        str(score.total),
+    )
+
+
+def carried_bonus_line(points: int) -> str:
+    """Explain the most-cards points carried to the next hand after a tie on cards."""
+    return f"Tied on cards: {points} points carry over to the next hand."
+
+
+def winner_line(player_name: str) -> str:
+    """Return the heading of the last screen, e.g. ``"Hussein wins!"``."""
+    return f"{player_name} wins!"
