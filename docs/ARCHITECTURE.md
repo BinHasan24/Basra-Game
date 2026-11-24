@@ -18,7 +18,7 @@ basra-game/
 ├── src/basra/
 │   ├── __main__.py      entry point: python -m basra
 │   ├── core/            the game engine: rules, state, scoring
-│   ├── bots/            computer players: Easy, Medium, Hard
+│   ├── bots/            computer players (Easy, Medium, Hard) and the AI player
 │   ├── play/            match flow and words for players, without pygame
 │   ├── gui/             drawing and input, with pygame-ce
 │   ├── assets/          bundled fonts and card pictures (see docs/ASSETS.md)
@@ -97,7 +97,7 @@ PLAYING ──(last card of the hand)──► HAND_OVER ──(start_next_hand)
                                      GAME_OVER
 ```
 
-## `bots/`: computer players
+## `bots/`: computer and AI players
 
 Each strategy is its own class behind `BasraBot` (Strategy pattern); `make_bot` turns a level
 into a bot in one place (Factory). Bots see only a `PlayerView` and use `core` for every rule.
@@ -110,6 +110,14 @@ into a bot in one place (Factory). Bots see only a `PlayerView` and use `core` f
 | `medium.py` | `MediumBot`: the most it can take now, minus a basra it would leave |
 | `hard.py` | `HardBot`: remembers the hand's played cards; gain minus the opponent's expected best reply |
 | `factory.py` | `Level` and `make_bot`; `LEVEL_NOTES` for the start screen |
+| `ai_prompt.py` | The words sent to the language model: `SYSTEM_PROMPT` (the rules in short, numbers from `core.constants`) and `describe_position` (the position, with what each card would capture by `find_capture`); `parse_reply` accepts only a JSON answer naming a card from the hand |
+| `ai_client.py` | `LlmClient`, the one-method interface to a language model, and its two web clients: `AnthropicClient` (Messages API) and `OpenAiClient` (chat completions, also used by many other providers). `AiConfig` comes from environment variables (`ai_config_from`); the key is never shown. Requests use `urllib` from the standard library |
+| `ai.py` | `AiBot`: asks the model; on no answer, a timeout or an invalid card the Hard computer chooses and a warning is logged; after two failures in a row it stops asking for the rest of the game. `make_ai_bot` gives the Hard computer when no AI is set up |
+
+How the AI player answers: `AiBot.choose_card(view)` → `describe_position` →
+`LlmClient.complete(SYSTEM_PROMPT, prompt)` → `parse_reply` → a card from the hand, or the
+fallback's card. Tests give `AiBot` a fake client and the web clients a fake `post`; the real
+`post_json` is tested against a small server on 127.0.0.1, so no test reaches the internet.
 
 Measured over 200 games each, seats swapped: Medium beats Easy 80 %, Hard beats Medium 70 %
 and Easy 88 %.
@@ -120,8 +128,9 @@ and Easy 88 %.
 |---|---|
 | `messages.py` | Every sentence the players read: card names, the capture preview (from `Capture.groups`), the last move, the cover, the hand-score cells and the winner |
 | `settings.py` | `Settings`: capture hints, card names, full screen; one frozen value the window reads |
-| `setup.py` | `GameSetup` and `SeatChoice`: names, Person or Computer and level, points to win, settings; `make_match` builds the `Match` |
-| `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. Each seat is a person or a bot; a bot's turn is `BOT_TURN`, and every card a bot returns is checked (an error or a card it does not hold is logged and its first card is played). It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
+| `setup.py` | `GameSetup` and `SeatChoice`: names, Person, Computer (and level) or AI, points to win, settings, and the AI settings read at start-up; `make_match` builds the `Match` |
+| `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. Each seat is a person or a bot; a bot's turn is `BOT_TURN`, and every card a bot returns is checked (an error or a card it does not hold is logged and its first card is played). `bot_choice` asks the bot without changing the match and `play_bot_card` plays the answer, so the GUI can ask on another thread. It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
+| `thinking.py` | `BotThinking`: one bot choice on a daemon worker thread, so the window keeps drawing while an AI waits for the network; a failed choice gives the first card |
 
 How a turn flows: the GUI turns a click into `Match.select(position)`; a second click on the
 same card calls `Match.play_selected()`, which calls `BasraGame.play_card` and moves to the
@@ -147,7 +156,7 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 | `menu.py` | `StartScreen`: edits a `GameSetup`; one list of controls with their rectangles serves drawing and clicking |
 | `handover.py` | `HandoverPainter`: between turns the hands change places face down (around the tray, never over the table), then the next hand turns over in a wave |
 | `motion.py` | `Animation` (start and duration on the app's clock, progress from 0 to 1) and the easing curves; time-based, so speed does not depend on the frame rate |
-| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; it starts the hand-over movements and lets a click skip them; it reads time from a clock it is given, so tests control time; painters are remade only when the window size changes |
+| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; it starts the hand-over movements and lets a click skip them; on a bot's turn it starts a `BotThinking` and plays its card on the main thread once the thinking time is over and the card is ready; it reads time from a clock it is given, so tests control time; painters are remade only when the window size changes |
 
 ## `console/`: developer tool
 
@@ -157,13 +166,16 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 
 ## `__main__.py`
 
-Reads the command line (`--names`, `--seed`, `--console`, `--card-names`, `--log`),
-configures logging once, creates one `random.Random(seed)` for the session, and opens the
-window (`GuiApp`) or, with `--console`, the text version. It is the only module that prints.
+Reads the command line (`--names`, `--points`, `--seed`, `--console`, `--card-names`,
+`--no-hints`, `--windowed`, `--log`) and the AI settings from the environment (an incomplete
+setting is logged as a warning), configures logging once, creates one `random.Random(seed)`
+for the session, and opens the window (`GuiApp`) or, with `--console`, the text version. It
+is the only module that prints.
 
 ## `tests/`
 
 The folders mirror `src/basra/`. `helpers.py` has `cards("10h 4d QS")` to write cards
 as text, `StackedRandom`, which puts the deck in a chosen order so a test can set
 up an exact deal, and `new_match` / `play_until` to play a match forward to a stage. No
-test uses the network or a screen: the GUI tests run pygame with its dummy video driver.
+test reaches the internet or needs a screen: the GUI tests run pygame with its dummy video
+driver, and the AI tests use a fake model or a small web server on 127.0.0.1.

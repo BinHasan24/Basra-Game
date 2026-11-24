@@ -102,10 +102,11 @@ The game is built in phases (see [docs/PROGRESS.md](docs/PROGRESS.md) for what w
 
 - Player vs Player on one computer. Your cards are hidden while the other player moves.
 - Player vs Computer, at three levels: Easy, Medium and Hard.
-- Player vs AI: the opponent asks a language model which card to play (phase 4).
+- Player vs AI: the opponent asks a language model which card to play. It needs a few
+  settings first, see "Player vs AI" below.
 
-Choose on the start screen: each player's name, Person or Computer (and its level), the points
-to win, and the settings.
+Choose on the start screen: each player's name, Person, Computer (and its level) or AI, the
+points to win, and the settings.
 
 ## How to run
 
@@ -143,6 +144,46 @@ How to play in the window:
   Enter plays, Escape clears the choice, N shows all card names, F11 switches full screen.
 - After each hand the scores are shown; Space or a click deals the next hand.
 
+## Player vs AI
+
+The AI player sends the position to a language model and plays the card it names. The game
+works out for the model what each card in its hand would capture, so the model only chooses.
+If the model does not answer within 8 seconds, or names a card it does not hold, the Hard
+computer plays that card instead. After two such failures in a row the Hard computer plays
+the AI's cards for the rest of the game.
+
+Any provider with one of two common web formats works. Set these environment variables
+before starting the game; the key is read only from the environment, never from a file:
+
+| Variable | Value |
+|---|---|
+| `BASRA_AI_PROVIDER` | `anthropic` (Anthropic's Messages API) or `openai` (the chat completions format of OpenAI, also accepted by OpenRouter, Groq, Ollama, LM Studio and others) |
+| `BASRA_AI_MODEL` | the model's name, as your provider writes it |
+| `BASRA_AI_API_KEY` | your secret key (not needed for a server on your own computer) |
+| `BASRA_AI_URL` | optional: the full address of the endpoint, for a provider other than Anthropic or OpenAI |
+
+For example, in PowerShell on Windows (these last until the window is closed):
+
+```powershell
+$env:BASRA_AI_PROVIDER = "anthropic"
+$env:BASRA_AI_MODEL = "claude-haiku-5-5"
+$env:BASRA_AI_API_KEY = "your key"
+python -m basra
+```
+
+and for a model running on your own computer with Ollama:
+
+```bash
+export BASRA_AI_PROVIDER=openai
+export BASRA_AI_MODEL=<a model you have pulled>
+export BASRA_AI_URL=http://localhost:11434/v1/chat/completions
+python -m basra
+```
+
+The start screen says which model an AI seat will ask, or that none is set up; then the Hard
+computer plays that seat. `python -m basra --log DEBUG` also logs the model's reason for each
+card. The prompt is in `src/basra/bots/ai_prompt.py`.
+
 ## Development
 
 Before every commit, run the four checks. All of them must pass. GitHub Actions runs the
@@ -155,9 +196,9 @@ mypy src
 pytest --cov=basra
 ```
 
-The code is organised in `src/basra/core/` (the game engine), `src/basra/play/` (the
-match flow, without pygame), `src/basra/gui/` (the window) and `src/basra/console/` (the
-text version). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module,
+The code is organised in `src/basra/core/` (the game engine), `src/basra/bots/` (the
+computer and AI players), `src/basra/play/` (the match flow, without pygame),
+`src/basra/gui/` (the window) and `src/basra/console/` (the text version). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module,
 and [docs/DECISIONS.md](docs/DECISIONS.md) for why it is built this way.
 
 ## Credits

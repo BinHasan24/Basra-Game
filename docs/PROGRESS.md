@@ -61,11 +61,13 @@ All four checks pass on Python 3.14.6 (measured on 24 Nov): 442 tests, coverage 
 - **Real card pictures** (`gui/cards.py`, `tools/render_cards.py`): Chris Aguilar's deck with an
   ivory body, rounded corners and a light ageing, chosen on 24 Nov from samples
   (DECISIONS.md, entry 16). The tray was made 15 % darker so the cards stand out.
-- **The match flow** (`play/match.py`): the cover between turns, the turn, the hand scores and
-  the winner, without pygame (DECISIONS.md, entry 17).
-- **The window** (`gui/app.py`, `gui/screens.py`): `python -m basra` now opens it. Mouse:
-  click a card to preview, click again to play. Keys: 1 to 4, arrows, Enter, Escape, N for
-  card names, Space to go on. A new game starts after the winner.
+- **The match flow** (`play/match.py`): the hand-over between turns, the turn, the hand scores
+  and the winner, without pygame (DECISIONS.md, entry 17).
+- **The window** (`gui/app.py`, `gui/screens.py`): `python -m basra` opens it, full screen
+  (F11 switches). Pointing at a card lifts it and shows what it would take, each group in its
+  own colour; one click plays it. Keys: 1 to 4, arrows, Enter, Escape, N for card names.
+- **The hand-over** (`gui/handover.py`): the hands change places face down, then the next
+  player turns theirs over (DECISIONS.md, entry 18). It replaced a covering panel.
 
 ### Checks
 
@@ -77,10 +79,8 @@ fonts and the cards are prepared.
 
 ### Known limitations
 
-- No animation yet: a played card jumps to its place (slice 3).
-- No start menu: names and options come from the command line. The choice between human,
-  computer and AI players comes with the bots in phase 3.
-- Not yet run on Windows or macOS by hand; CI runs the tests there once the branch is pushed.
+- No animation yet for a played card: it jumps to its place (planned after phase 4).
+- Run on Windows by hand (24 Nov); macOS only through CI, once the branch is pushed.
 
 ### Be ready to explain
 
@@ -91,3 +91,56 @@ fonts and the cards are prepared.
 - Why the painters are rebuilt only when the window size changes (they keep pictures made
   for one size), and why text is rendered at its real size instead of stretched.
 - What the LGPL asks of us for the card pictures, and where each condition is met (ASSETS.md).
+
+## Phase 3: computer players and the start screen
+
+### What was done
+
+- **Three bots** (`bots/`): Easy, Medium and Hard behind `BasraBot`, made by `make_bot`
+  (DECISIONS.md, entries 20 and 21). Every card a bot returns is checked by `Match`.
+- **The start screen** (`gui/menu.py`, `play/setup.py`): names, Person or Computer and its
+  level, the points to win (51, 101, 151, 201 or any number from 1 to 1,000), and the
+  settings. The game opens on it and comes back to it after the winner.
+- **Points to win** are the players' choice, 101 by default (DECISIONS.md, entry 19).
+
+### Checks
+
+All four checks passed at the end of the phase (24 Nov): 1,077 tests, 99 % coverage. Over 200
+games each, seats swapped: Medium beat Easy 80 %, Hard beat Medium 70 % and Easy 88 %.
+
+### Be ready to explain
+
+- The Strategy and Factory patterns in `bots/`, and why a level is a class, not a number.
+- How `HardBot` estimates the opponent's best reply from the cards it has not seen.
+- Why `Match` checks a bot's card, and what happens when a bot raises an error.
+
+## Phase 4: AI opponent (code done, not yet tried with a real provider)
+
+### What was done
+
+- **The AI player** (`bots/ai.py`, `bots/ai_prompt.py`, `bots/ai_client.py`): it sends the
+  position to a language model and plays the card it names; the Hard computer stands in when
+  that fails (DECISIONS.md, entries 22, 23 and 25). The settings and the key come from
+  environment variables (README.md, "Player vs AI").
+- **The start screen** has an AI choice for each seat and says which model it will ask.
+- **The window keeps drawing while a bot chooses** (`play/thinking.py`, DECISIONS.md,
+  entry 24).
+
+### Checks
+
+All four checks pass (24 Nov): 1,147 tests, 99 % coverage, 100 % for the three AI modules.
+No test reaches the internet. An end-to-end run of the real window against a small fake
+provider on this computer, which answered after 1.5 s each time: 4 requests, 4 AI moves,
+297 frames drawn meanwhile, the longest 22 ms.
+
+### Known limitations
+
+- Not yet run against a real provider: the provider and the key are still to be chosen.
+- The model's reason is only written to the log (`--log DEBUG`), not shown on screen.
+
+### Be ready to explain
+
+- Why the bot depends on `LlmClient` and not on a provider, and how the tests use that.
+- Why the model is told each card's capture instead of working it out.
+- Why the bot runs on a worker thread, and why no locks are needed.
+- Where the key is read, and why it can never reach the log, the screen or Git.
