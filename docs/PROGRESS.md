@@ -69,7 +69,7 @@ All four checks pass on Python 3.14.6 (measured on 24 Nov): 442 tests, coverage 
 
 ### Checks
 
-All four checks pass on Python 3.14.6 (24 Nov): 937 tests, 97 % coverage in total, 100 % for
+All four checks pass on Python 3.14.6 (24 Nov): 939 tests, 99 % coverage in total, 100 % for
 `play/`. A soak test plays 1,000 random games to the end through `Match` (about 4 s) and checks
 after every hand that all 52 cards reached the players' piles. Drawing a turn takes 1.4 ms
 (p50) and 1.8 ms (p95) at 1920 x 1080; the first frame takes about 0.4 s while the tray, the
@@ -81,7 +81,6 @@ fonts and the cards are prepared.
 - No start menu: names and options come from the command line. The choice between human,
   computer and AI players comes with the bots in phase 3.
 - Not yet run on Windows or macOS by hand; CI runs the tests there once the branch is pushed.
-- `__main__.py` still has no test.
 
 ### Be ready to explain
 
