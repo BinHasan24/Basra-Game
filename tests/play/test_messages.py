@@ -16,6 +16,7 @@ from basra.play.messages import (
     leftover_line,
     move_line,
     preview_line,
+    preview_parts,
     score_cells,
     turn_title,
     winner_line,
@@ -114,3 +115,29 @@ def test_score_cells_follow_the_headings() -> None:
 
 def test_the_carried_bonus_line_gives_the_points() -> None:
     assert "3 points carry over" in carried_bonus_line(3)
+
+
+def parts(card: str, table: str) -> list[tuple[str, int | None]]:
+    """Return the preview pieces for ``card`` played onto ``table``."""
+    return preview_parts(find_capture(Card.parse(card), cards(table)))
+
+
+def test_preview_parts_name_each_group_by_its_position() -> None:
+    assert parts("8d", "3h 8c 5d 7s KH") == [
+        ("Eight of Diamonds takes ", None),
+        ("3 + 5", 0),
+        (" and ", None),
+        ("8", 1),
+    ]
+
+
+def test_a_sweep_is_one_group_in_the_preview_parts() -> None:
+    assert parts("JS", "5h KC") == [("Jack of Spades takes ", None), ("the whole table", 0)]
+
+
+def test_a_basra_ends_the_preview_parts() -> None:
+    assert parts("9s", "4h 5d")[-1] == (". Basra!", None)
+
+
+def test_a_card_that_takes_nothing_has_no_group_in_the_preview() -> None:
+    assert parts("5s", "8h 9d") == [("Five of Spades stays on the table", None)]

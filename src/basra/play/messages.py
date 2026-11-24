@@ -54,28 +54,49 @@ def card_name(card: Card) -> str:
     return " ".join(card_name_lines(card))
 
 
-def preview_line(capture: Capture) -> str:
-    """Say what a card would do if it were played now.
+type PreviewPart = tuple[str, int | None]
+"""A piece of the preview sentence and the capture group it names, or ``None``."""
+
+
+def preview_parts(capture: Capture) -> list[PreviewPart]:
+    """Say what a card would do if it were played now, in pieces the GUI can colour.
 
     Args:
         capture: What ``find_capture`` returned for the card.
 
     Returns:
-        For example ``"Eight of Diamonds takes 8 and 3 + 5"``. A sweep says it takes the
-        whole table; a card that takes nothing says it stays on the table. A basra adds
-        ``" Basra!"``.
+        The sentence in pieces. Each piece that names a group of the capture carries that
+        group's position in ``capture.groups``, so the GUI can give it the group's colour;
+        the other pieces carry ``None``. Joined, they read for example
+        ``"Eight of Diamonds takes 8 and 3 + 5"``. A sweep takes "the whole table" (group 0);
+        a card that takes nothing stays on the table. A basra adds ``". Basra!"``.
     """
     played: str = card_name(capture.card)
     if not capture.captures_anything:
-        return f"{played} stays on the table"
+        return [(f"{played} stays on the table", None)]
+    parts: list[PreviewPart] = [(f"{played} takes ", None)]
     if capture.card.is_jack or capture.card.is_seven_of_diamonds:
-        text: str = f"{played} takes the whole table"
+        parts.append(("the whole table", 0))
     else:
-        parts: list[str] = [
-            " + ".join(str(card.rank) for card in group) for group in capture.groups
-        ]
-        text = f"{played} takes {' and '.join(parts)}"
-    return f"{text}. Basra!" if capture.is_basra else text
+        for position, group in enumerate(capture.groups):
+            if position:
+                parts.append((" and ", None))
+            parts.append((" + ".join(str(card.rank) for card in group), position))
+    if capture.is_basra:
+        parts.append((". Basra!", None))
+    return parts
+
+
+def preview_line(capture: Capture) -> str:
+    """Say what a card would do if it were played now, as one string.
+
+    Args:
+        capture: What ``find_capture`` returned for the card.
+
+    Returns:
+        The pieces of ``preview_parts`` joined, e.g. ``"Eight of Diamonds takes 8 and 3 + 5"``.
+    """
+    return "".join(text for text, _ in preview_parts(capture))
 
 
 def _join_names(cards: Sequence[Card]) -> str:
