@@ -1,4 +1,4 @@
-"""Tests for loading the bundled fonts."""
+"""Tests for loading the bundled fonts and pictures."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from basra.gui.assets import (
     Fonts,
     load_arabic_font,
     load_font,
+    load_image,
 )
 from basra.gui.layout import Layout
 
@@ -39,3 +40,14 @@ def test_fonts_grow_with_the_window() -> None:
     large: Fonts = Fonts.for_layout(Layout(2560, 1440))
     assert large.body.get_height() > small.body.get_height()
     assert isinstance(small.heading, pygame.font.Font)
+
+
+def test_a_bundled_picture_loads_with_its_transparency() -> None:
+    picture: pygame.Surface = load_image("cards", "back.png")
+    assert picture.get_at((0, 0)).a == 0
+    assert picture.get_at(picture.get_rect().center).a == 255
+
+
+def test_a_missing_picture_gives_a_clear_error() -> None:
+    with pytest.raises(AssetError, match=r"cards/nothing\.png is missing"):
+        load_image("cards", "nothing.png")

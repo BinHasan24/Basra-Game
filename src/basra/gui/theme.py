@@ -25,13 +25,6 @@ COPPER_LIGHT: Color = (196, 118, 68)
 COPPER_DARK: Color = (112, 58, 32)
 COPPER_LINE: Color = (150, 82, 44)
 BRASS: Color = (226, 178, 98)
-BONE: Color = (242, 233, 218)
-"""Card faces."""
-CARD_LINE: Color = (214, 200, 178)
-INK: Color = (34, 26, 21)
-TEA_RED: Color = (150, 40, 28)
-"""Hearts and diamonds."""
-CARD_BACK: Color = (96, 44, 30)
 TEXT: Color = (240, 220, 190)
 TEXT_QUIET: Color = (170, 140, 110)
 PANEL: Color = (32, 22, 16)
@@ -42,18 +35,9 @@ PANEL_EDGE: Color = (120, 80, 50)
 CARD_WIDTH: int = 110
 CARD_HEIGHT: int = 154
 CARD_RADIUS: int = 10
+"""Corner radius of the cards; tools/render_cards.py cuts the card pictures to it."""
 CARD_GAP: int = 14
 """Space between two cards in a row."""
-CARD_INSET: int = 7
-"""Inset of the thin frame drawn inside a card's edge."""
-PICTURE_LETTER_SIZE: int = 64
-"""A jack, queen or king shows its letter large in the middle..."""
-PICTURE_PIP: int = 24
-"""...with a small suit symbol under it."""
-CORNER_PADDING: int = 9
-CENTRE_PIP: int = 52
-"""Size of the big suit symbol in the middle of a card."""
-CORNER_PIP: int = 16
 SELECTED_LIFT: int = 24
 """How far a selected or previewed card rises."""
 RING_WIDTH: int = 3
@@ -117,10 +101,4 @@ TITLE_SIZE: int = 50
 HEADING_SIZE: int = 26
 BODY_SIZE: int = 22
 SMALL_SIZE: int = 18
-CARD_RANK_SIZE: int = 30
 CARD_NAME_SIZE: int = 16
-
-# --- Drawing quality --------------------------------------------------------
-
-SUPERSAMPLE: int = 2
-"""Cards and the tray are drawn at this multiple and shrunk, which smooths their edges."""

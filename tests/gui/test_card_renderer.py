@@ -1,43 +1,15 @@
-"""Tests for drawing cards and suit symbols."""
+"""Tests for the card pictures at the layout's card size."""
 
 from __future__ import annotations
 
 import pygame
 import pytest
 
-from basra.core.cards import Card, Suit, full_deck
+from basra.core.cards import Card, full_deck
 from basra.gui import theme
 from basra.gui.cards import CardRenderer
 from basra.gui.layout import Layout
-from basra.gui.suits import draw_suit, suit_color
 from helpers import SCREEN_SIZES
-
-
-def rgb(surface: pygame.Surface, point: tuple[int, int]) -> tuple[int, int, int]:
-    """Return a pixel's colour without its opacity."""
-    red, green, blue, _ = surface.get_at(point)
-    return red, green, blue
-
-
-@pytest.mark.parametrize(
-    ("suit", "color"),
-    [
-        (Suit.HEARTS, theme.TEA_RED),
-        (Suit.DIAMONDS, theme.TEA_RED),
-        (Suit.SPADES, theme.INK),
-        (Suit.CLUBS, theme.INK),
-    ],
-)
-def test_hearts_and_diamonds_are_red_and_the_others_ink(suit: Suit, color: theme.Color) -> None:
-    assert suit_color(suit) == color
-
-
-@pytest.mark.parametrize("suit", list(Suit))
-def test_a_suit_symbol_fills_its_centre(suit: Suit) -> None:
-    surface: pygame.Surface = pygame.Surface((100, 100))
-    surface.fill(theme.BONE)
-    draw_suit(surface, suit, (50, 50), 60)
-    assert rgb(surface, (50, 50)) == suit_color(suit)
 
 
 @pytest.mark.parametrize("size", SCREEN_SIZES)
@@ -48,22 +20,33 @@ def test_every_face_has_the_card_size(size: tuple[int, int]) -> None:
         assert renderer.face(card).get_size() == layout.card_size
 
 
-def test_a_face_is_drawn_once_and_kept() -> None:
+def test_a_face_is_loaded_once_and_kept() -> None:
     renderer: CardRenderer = CardRenderer(Layout(1600, 900))
     card: Card = Card.parse("8d")
     assert renderer.face(card) is renderer.face(card)
 
 
-@pytest.mark.parametrize("text", ["5h", "5s"])
-def test_a_number_card_shows_its_suit_in_the_middle(text: str) -> None:
-    card: Card = Card.parse(text)
-    face: pygame.Surface = CardRenderer(Layout(1600, 900)).face(card)
-    assert rgb(face, face.get_rect().center) == suit_color(card.suit)
+@pytest.mark.parametrize("size", SCREEN_SIZES)
+def test_every_face_is_rounded_like_the_ring_and_the_veil(size: tuple[int, int]) -> None:
+    layout: Layout = Layout(*size)
+    radius: int = layout.px(theme.CARD_RADIUS)
+    renderer: CardRenderer = CardRenderer(layout)
+    for card in full_deck():
+        face: pygame.Surface = renderer.face(card)
+        right, bottom = face.get_width() - 1, face.get_height() - 1
+        for corner in [(0, 0), (right, 0), (0, bottom), (right, bottom)]:
+            assert face.get_at(corner).a == 0, card
+        # Just inside the curve the card is solid.
+        assert face.get_at((radius, radius)).a > 240, card
 
 
-def test_the_corners_of_a_face_are_transparent() -> None:
-    face: pygame.Surface = CardRenderer(Layout(1600, 900)).face(Card.parse("Qh"))
-    assert face.get_at((0, 0)).a == 0
+def test_hearts_are_red_and_spades_dark_in_the_middle_of_an_ace() -> None:
+    renderer: CardRenderer = CardRenderer(Layout(1600, 900))
+    heart: pygame.Surface = renderer.face(Card.parse("Ah"))
+    spade: pygame.Surface = renderer.face(Card.parse("As"))
+    red, green, _, _ = heart.get_at(heart.get_rect().center)
+    assert red > 150 > green
+    assert max(spade.get_at(spade.get_rect().center)[:3]) < 80
 
 
 def test_a_back_has_the_size_asked_for_and_is_kept() -> None:

@@ -1,6 +1,6 @@
-"""Loading the bundled fonts.
+"""Loading the bundled fonts and pictures.
 
-Fonts are read with ``importlib.resources`` from the ``basra.assets`` package, so they are
+Files are read with ``importlib.resources`` from the ``basra.assets`` package, so they are
 found whether the game runs from the source folder or after ``pip install .``. A missing
 file raises ``AssetError`` with a message that says what to do.
 """
@@ -30,6 +30,20 @@ class AssetError(Exception):
     """Raised when a file the game ships with cannot be found."""
 
 
+def _read(folder: str, file_name: str) -> io.BytesIO:
+    """Read a bundled file into memory.
+
+    Reading the bytes works even when the package is inside a zip file.
+
+    Raises:
+        AssetError: If the file is not installed with the game.
+    """
+    resource: Traversable = files("basra.assets") / folder / file_name
+    if not resource.is_file():
+        raise AssetError(f"{folder}/{file_name} is missing. Reinstall the game with pip install .")
+    return io.BytesIO(resource.read_bytes())
+
+
 def load_font(file_name: str, size: int) -> pygame.font.Font:
     """Load a bundled font at a pixel size.
 
@@ -43,12 +57,27 @@ def load_font(file_name: str, size: int) -> pygame.font.Font:
     Raises:
         AssetError: If the file is not installed with the game.
     """
-    resource: Traversable = files("basra.assets") / "fonts" / file_name
-    if not resource.is_file():
-        raise AssetError(f"Font {file_name!r} is missing. Reinstall the game with pip install .")
     logger.debug("Loading font %s at %d px", file_name, size)
-    # Reading the bytes works even when the package is inside a zip file.
-    return pygame.font.Font(io.BytesIO(resource.read_bytes()), size)
+    return pygame.font.Font(_read("fonts", file_name), size)
+
+
+def load_image(folder: str, file_name: str) -> pygame.Surface:
+    """Load a bundled picture, keeping its transparency.
+
+    A display mode must be set first: the picture is converted to the screen's format.
+
+    Args:
+        folder: The picture's folder in ``basra/assets``.
+        file_name: The picture's file name.
+
+    Returns:
+        The picture.
+
+    Raises:
+        AssetError: If the file is not installed with the game.
+    """
+    logger.debug("Loading picture %s/%s", folder, file_name)
+    return pygame.image.load(_read(folder, file_name), file_name).convert_alpha()
 
 
 def load_arabic_font(file_name: str, size: int) -> pygame.font.Font:
