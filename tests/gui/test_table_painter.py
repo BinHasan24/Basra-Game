@@ -9,10 +9,12 @@ import pygame
 import pytest
 
 from basra.core.capture import Capture
+from basra.core.cards import Card
 from basra.core.game import BasraGame
 from basra.gui import theme
+from basra.gui.cards import CardRenderer
 from basra.gui.layout import Layout
-from basra.gui.table_painter import TablePainter, TableState, group_color
+from basra.gui.table_painter import HandShown, TablePainter, TableState, group_color
 from helpers import SCREEN_SIZES
 
 LAYOUT: Layout = Layout(1600, 900)
@@ -168,3 +170,41 @@ def test_the_arabic_title_is_on_the_right(painter: TablePainter) -> None:
 @pytest.mark.parametrize("group", range(6))
 def test_group_colours_repeat_after_the_palette(group: int) -> None:
     assert group_color(group) == theme.GROUP_COLOURS[group % len(theme.GROUP_COLOURS)]
+
+
+def test_a_face_down_hand_shows_backs_and_the_banner(
+    painter: TablePainter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state: TableState = demo_state(selected=None)
+    hand: set[Card] = set(state.view.hand)
+    seen: set[Card] = set()
+    real_face = CardRenderer.face
+
+    def recording(renderer: CardRenderer, card: Card) -> pygame.Surface:
+        seen.add(card)
+        return real_face(renderer, card)
+
+    monkeypatch.setattr(CardRenderer, "face", recording)
+    waiting: TableState = replace(state, hand_shown=HandShown.FACE_DOWN, banner="Sara, click")
+    surface: pygame.Surface = draw(painter, waiting)
+    assert not seen & hand
+    centre: tuple[int, int] = LAYOUT.point(theme.DESIGN_WIDTH / 2, theme.BANNER_CENTRE)
+    plate_row: pygame.Rect = pygame.Rect(0, centre[1] - 2, LAYOUT.width, 4)
+    assert pixels(surface, plate_row) != pixels(
+        draw(painter, replace(waiting, banner=None)), plate_row
+    )
+
+
+def test_hidden_hands_leave_their_places_empty(painter: TablePainter) -> None:
+    state: TableState = demo_state(selected=None)
+    hidden: TableState = replace(state, hand_shown=HandShown.HIDDEN, opponent_shown=False)
+    empty: TableState = replace(state, view=replace(state.view, hand=(), opponent_card_count=0))
+    hand_area: pygame.Rect = LAYOUT.rect((0, theme.HAND_TOP - 40, theme.DESIGN_WIDTH, 200))
+    top_area: pygame.Rect = LAYOUT.rect((0, 0, theme.DESIGN_WIDTH, 140))
+    for area in (hand_area, top_area):
+        assert pixels(draw(painter, hidden), area) == pixels(draw(painter, empty), area)
+
+
+def test_no_preview_while_the_hand_is_face_down() -> None:
+    state: TableState = replace(demo_state(selected=0), hand_shown=HandShown.FACE_DOWN)
+    assert state.preview is None

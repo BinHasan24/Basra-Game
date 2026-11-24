@@ -8,6 +8,7 @@ engine's ``find_capture``, never from rules written here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum, auto
 
 import pygame
 
@@ -26,6 +27,17 @@ from basra.play.messages import card_name_lines, preview_parts
 TITLE_ARABIC: str = "باصرة"
 
 
+class HandShown(Enum):
+    """How the current player's hand is drawn."""
+
+    FACE_UP = auto()
+    """Their turn: the cards are shown and can be chosen."""
+    FACE_DOWN = auto()
+    """Waiting for the player to click: the cards are shown as backs."""
+    HIDDEN = auto()
+    """Not drawn here: another painter is moving or turning them."""
+
+
 @dataclass(frozen=True, slots=True)
 class TableState:
     """Everything the playing screen shows.
@@ -40,6 +52,9 @@ class TableState:
         hint: How to play, shown under the status line, or ``None``.
         hints: True to show what the chosen card would take; False shows only its name,
             which makes the game harder.
+        hand_shown: How the current player's hand is drawn.
+        opponent_shown: False while the opponent's cards are being moved elsewhere.
+        banner: A short message on a plate above the hand, or ``None``.
     """
 
     view: PlayerView
@@ -49,11 +64,14 @@ class TableState:
     show_card_names: bool = False
     hint: str | None = None
     hints: bool = True
+    hand_shown: HandShown = HandShown.FACE_UP
+    opponent_shown: bool = True
+    banner: str | None = None
 
     @property
     def preview(self) -> Capture | None:
         """What the chosen card would take, from the engine, or ``None`` (also with hints off)."""
-        if not self.hints:
+        if not self.hints or self.hand_shown is not HandShown.FACE_UP:
             return None
         if self.selected is None or not 0 <= self.selected < len(self.view.hand):
             return None
@@ -94,6 +112,7 @@ class TablePainter:
         self._draw_table(surface, state)
         self._draw_preview(surface, state.preview)
         self._draw_hand(surface, state)
+        self._draw_banner(surface, state)
         self._draw_last_move(surface, state.last_move)
         self._draw_scores(surface, state)
 
@@ -132,8 +151,15 @@ class TablePainter:
             surface.blit(words, (left, top))
             top += words.get_height()
 
+    @property
+    def cards(self) -> CardRenderer:
+        """The card pictures of this layout, to share with other painters."""
+        return self._cards
+
     def _draw_opponent(self, surface: pygame.Surface, state: TableState) -> None:
         """The opponent's cards face down, and how many there are."""
+        if not state.opponent_shown:
+            return
         rects: list[pygame.Rect] = self._layout.opponent_rects(state.view.opponent_card_count)
         for rect in rects:
             surface.blit(self._cards.back(rect.size), rect)
@@ -201,12 +227,31 @@ class TablePainter:
     def _draw_hand(self, surface: pygame.Surface, state: TableState) -> None:
         """The current player's cards; the chosen one is lifted, ringed and named."""
         hand: tuple[Card, ...] = state.view.hand
+        if state.hand_shown is HandShown.HIDDEN:
+            return
+        if state.hand_shown is HandShown.FACE_DOWN:
+            for rect in self._layout.hand_rects(len(hand)):
+                surface.blit(self._cards.back(rect.size), rect)
+            return
         for index, rect in enumerate(self._layout.hand_rects(len(hand), state.selected)):
             surface.blit(self._cards.face(hand[index]), rect)
             if index == state.selected:
                 self._draw_ring(surface, rect, theme.BRASS)
             if state.show_card_names or index == state.selected:
                 self._draw_card_name(surface, hand[index], rect)
+
+    def _draw_banner(self, surface: pygame.Surface, state: TableState) -> None:
+        """A message on a brass-edged plate, centred above the hand."""
+        if state.banner is None:
+            return
+        words: pygame.Surface = self._text.render(self._fonts.body, state.banner, theme.BRASS)
+        padding: int = self._layout.px(theme.LABEL_PADDING)
+        plate: pygame.Rect = words.get_rect().inflate(4 * padding, 2 * padding)
+        plate.center = self._layout.point(theme.DESIGN_WIDTH / 2, theme.BANNER_CENTRE)
+        radius: int = plate.height // 2
+        pygame.draw.rect(surface, theme.PANEL, plate, border_radius=radius)
+        pygame.draw.rect(surface, theme.BRASS, plate, self._layout.px(2), radius)
+        surface.blit(words, words.get_rect(center=plate.center))
 
     def _draw_card_name(self, surface: pygame.Surface, card: Card, rect: pygame.Rect) -> None:
         """Write a card's English name on two lines under it."""

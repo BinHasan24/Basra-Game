@@ -92,6 +92,8 @@ TABLE_TOP_ONE_ROW: int = 300
 TABLE_TOP_TWO_ROWS: int = 220
 TABLE_ROW_STEP: int = 166
 PREVIEW_TOP: int = 592
+BANNER_CENTRE: int = 615
+"""Middle of the plate that asks the next player to turn their cards over."""
 PREVIEW_HEIGHT: int = 46
 HAND_TOP: int = 680
 HAND_GAP: int = 40
