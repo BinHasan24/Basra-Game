@@ -281,3 +281,33 @@ def test_two_bots_play_a_whole_game_through_the_match() -> None:
 def test_a_match_needs_one_entry_per_seat() -> None:
     with pytest.raises(ValueError, match="each of the two seats"):
         Match(BasraGame(), [None])
+
+
+def test_a_bot_choice_changes_nothing_until_it_is_played() -> None:
+    match: Match = person_against(RecordingBot(), bot_seat=0)
+    assert match.bot_choice() is None  # the person's turn
+    match.select(0)
+    match.play_selected()
+    hand: tuple[Card, ...] = match.view.hand
+    choice: Card | None = match.bot_choice()
+    assert choice == hand[0]
+    assert stage_of(match) is Stage.BOT_TURN
+    assert match.view.hand == hand
+    result: TurnResult | None = match.play_bot_card(hand[0])
+    assert result is not None
+    assert stage_of(match) is Stage.TURN
+
+
+def test_a_bot_card_no_longer_in_the_hand_plays_the_first_card(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    match: Match = person_against(RecordingBot(), bot_seat=0)
+    assert match.play_bot_card(match.view.hand[0]) is None  # the person's turn
+    match.select(0)
+    match.play_selected()
+    first: Card = match.view.hand[0]
+    stranger: Card = next(card for card in full_deck() if card not in match.view.hand)
+    result: TurnResult | None = match.play_bot_card(stranger)
+    assert result is not None
+    assert result.capture.card == first
+    assert "not in the bot's hand" in caplog.text

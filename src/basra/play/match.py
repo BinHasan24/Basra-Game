@@ -218,18 +218,47 @@ class Match:
         return self._play(card)
 
     def play_bot_turn(self) -> TurnResult | None:
-        """Let the bot whose turn it is play a card.
-
-        A card that is not in the bot's hand, or an error inside the bot, cannot stop the
-        game: it is logged and the bot's first card is played instead.
+        """Let the bot whose turn it is choose a card and play it at once.
 
         Returns:
             The engine's result, or ``None`` if it is not a bot's turn.
         """
+        card: Card | None = self.bot_choice()
+        return None if card is None else self.play_bot_card(card)
+
+    def bot_choice(self) -> Card | None:
+        """Ask the bot whose turn it is for a card, and check it. The match does not change.
+
+        A card that is not in the bot's hand, or an error inside the bot, cannot stop the
+        game: it is logged and the bot's first card is chosen instead. An AI bot may take
+        seconds to answer, so the GUI calls this on another thread while the match waits
+        at ``BOT_TURN``, and then plays the answer with ``play_bot_card``.
+
+        Returns:
+            A card from the bot's hand, or ``None`` if it is not a bot's turn.
+        """
         bot: BasraBot | None = self._bots[self._game.current_seat]
         if self._stage is not Stage.BOT_TURN or bot is None:
             return None
-        return self._play(self._ask(bot, self.view))
+        return self._ask(bot, self.view)
+
+    def play_bot_card(self, card: Card) -> TurnResult | None:
+        """Play the card a bot chose with ``bot_choice``.
+
+        Args:
+            card: The chosen card. If it is no longer in the hand, the first card is
+                played and a warning is logged.
+
+        Returns:
+            The engine's result, or ``None`` if it is not a bot's turn.
+        """
+        if self._stage is not Stage.BOT_TURN or not self.is_bot(self.current_seat):
+            return None
+        hand: tuple[Card, ...] = self.view.hand
+        if card not in hand:
+            logger.warning("%s is not in the bot's hand; it plays its first card", card)
+            card = hand[0]
+        return self._play(card)
 
     # --- Internals ---------------------------------------------------------
 
