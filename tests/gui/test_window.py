@@ -191,7 +191,7 @@ def test_closing_the_window_stops_the_app() -> None:
     assert not app.running
 
 
-@pytest.mark.parametrize("stage", list(Stage))
+@pytest.mark.parametrize("stage", [Stage.COVER, Stage.TURN, Stage.HAND_OVER, Stage.GAME_OVER])
 def test_every_stage_is_drawn_and_a_new_size_is_followed(stage: Stage) -> None:
     app: GuiApp = new_app()
     play_until(app.match, stage, random.Random(26))

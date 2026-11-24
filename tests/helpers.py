@@ -38,16 +38,31 @@ SCREEN_SIZES: tuple[tuple[int, int], ...] = ((1366, 768), (1920, 1080), (2560, 1
 """The three window sizes every GUI screen is checked at."""
 
 
+PLAY_UNTIL_STEPS: int = 20_000
+"""Far more steps than any game takes; reaching it means the stage cannot come."""
+
+
 def new_match(seed: int = 1) -> Match:
     """A match between Hussein and Sara with a reproducible deal."""
     return Match(BasraGame(("Hussein", "Sara"), rng=random.Random(seed)))
 
 
 def play_until(match: Match, stage: Stage, rng: random.Random) -> None:
-    """Play random cards, going on from every waiting screen, until ``stage`` is reached."""
-    while match.stage is not stage:
+    """Play until ``stage`` is reached, going on from every waiting screen.
+
+    People play random cards; bots play their own choice.
+
+    Raises:
+        AssertionError: If the stage is not reached in far more steps than a game takes.
+    """
+    for _ in range(PLAY_UNTIL_STEPS):
+        if match.stage is stage:
+            return
         if match.stage is Stage.TURN:
             match.select(rng.randrange(len(match.view.hand)))
             match.play_selected()
+        elif match.stage is Stage.BOT_TURN:
+            match.play_bot_turn()
         else:
             match.confirm()
+    raise AssertionError(f"{stage.name} was never reached")
