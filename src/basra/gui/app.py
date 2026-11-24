@@ -19,6 +19,7 @@ from enum import Enum, auto
 
 import pygame
 
+from basra.core.cards import Card
 from basra.core.constants import CARDS_PER_DEAL
 from basra.gui import theme
 from basra.gui.assets import Fonts
@@ -33,6 +34,7 @@ from basra.play.match import Match, Stage
 from basra.play.messages import reveal_line, thinking_line
 from basra.play.settings import Settings
 from basra.play.setup import GameSetup
+from basra.play.thinking import BotThinking
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -43,6 +45,8 @@ WINDOW_SHARE: float = 0.9
 LEFT_BUTTON: int = 1
 BOT_THINK_SECONDS: float = 0.9
 """How long a bot seems to think before its card is played, so people can follow it."""
+BOT_ANSWER_WAIT: float = 0.005
+"""How long a frame waits for a bot's card once the thinking time is over."""
 TURN_HINT: str = (
     "Point at a card to see it, click to play it. Keys: 1 to 4 choose, Enter plays, "
     "N shows all card names, F11 switches full screen."
@@ -114,6 +118,16 @@ class _Motion:
     """For a swap: cards in the hand that leaves and in the hand that arrives."""
 
 
+@dataclass(frozen=True, slots=True)
+class _BotTurn:
+    """A bot's turn in progress."""
+
+    wait: Animation
+    """The thinking time shown to the players."""
+    thinking: BotThinking
+    """The bot's choice, made on a worker thread."""
+
+
 class GuiApp:
     """The window of a game of Basra: the start screen, then the game.
 
@@ -138,8 +152,8 @@ class GuiApp:
         self._painters: _Painters | None = None
         self._screen: pygame.Surface | None = None
         self._motion: _Motion | None = None
-        self._bot_wait: Animation | None = None
-        """While a bot seems to think: when its card will be played."""
+        self._bot_turn: _BotTurn | None = None
+        """While a bot is choosing: its thinking time and its worker thread."""
 
     @property
     def match(self) -> Match:
@@ -181,7 +195,7 @@ class GuiApp:
         """Leave the start screen and begin a match with its choices."""
         self._match = self._make_match(self._setup)
         self._motion = None
-        self._bot_wait = None
+        self._bot_turn = None
         logger.info("New game: %s", " against ".join(self.match.names))
 
     def run(self) -> None:
@@ -217,16 +231,26 @@ class GuiApp:
         )
 
     def update(self) -> None:
-        """Move the game on by itself: a bot plays once its thinking time is over."""
-        if self._match is None or self._match.stage is not Stage.BOT_TURN:
-            self._bot_wait = None
+        """Move the game on by itself: a bot plays once it has chosen and its time is over.
+
+        The bot chooses on a worker thread (``play.thinking``), so the window keeps drawing
+        and answering events while an AI waits for the network.
+        """
+        match: Match | None = self._match
+        if match is None or match.stage is not Stage.BOT_TURN:
+            self._bot_turn = None
             return
         now: float = self._clock()
-        if self._bot_wait is None:
-            self._bot_wait = Animation(now, BOT_THINK_SECONDS)
-        elif self._bot_wait.is_done(now):
-            self._bot_wait = None
-            self._match.play_bot_turn()
+        if self._bot_turn is None:
+            thinking: BotThinking = BotThinking(match.bot_choice, match.view.hand[0])
+            self._bot_turn = _BotTurn(Animation(now, BOT_THINK_SECONDS), thinking)
+            return
+        if not self._bot_turn.wait.is_done(now):
+            return
+        card: Card | None = self._bot_turn.thinking.result(BOT_ANSWER_WAIT)
+        if card is not None:
+            self._bot_turn = None
+            match.play_bot_card(card)
 
     def handle(self, event: pygame.event.Event) -> None:
         """React to one window event.
