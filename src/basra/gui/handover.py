@@ -30,8 +30,10 @@ FLIP_LIFT: int = 26
 """How high a card rises, in design units, halfway through turning."""
 EDGE_ON: float = 0.5
 """The moment a turning card shows its edge: before it the back is seen, after it the face."""
-BEND_DISTANCE: int = 120
-"""How far beside the tray the moving hands pass, in design units."""
+BEND_REACH: int = 880
+"""How far left or right of the tray's centre the paths bend, in design units. A bent path
+only goes half as far out as its bend point, so the cards pass just outside the tray and
+never over the table."""
 
 
 def swap_duration(card_count: int) -> float:
@@ -82,7 +84,7 @@ class HandoverPainter:
         leaving, arriving = counts
         layout: Layout = self._layout
         centre: Point = layout.point(*theme.TRAY_CENTRE)
-        reach: float = layout.px(theme.TRAY_RADIUS + BEND_DISTANCE)
+        reach: float = layout.px(BEND_REACH)
         paths: list[tuple[list[pygame.Rect], list[pygame.Rect], Point]] = [
             (
                 layout.hand_rects(leaving),
