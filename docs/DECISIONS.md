@@ -178,3 +178,24 @@ Newest decisions are added at the end.
 - **Why:** players agree on a shorter or longer game before starting, as at a real table. The
   rule is one number passed to `find_winner`; every other rule is unchanged, and the old tests
   still pass with the default.
+
+## Phase 3: computer players
+
+### 20. One class per bot, made by one factory
+
+- **Chosen:** `BasraBot` with `EasyBot`, `MediumBot` and `HardBot` (Strategy pattern), and
+  `make_bot(level, rng)` (Factory) as the only place that maps a level to a class. Shared
+  judgement (a card's gain, a basra left behind, the expected reply) lives in `judgement.py`.
+- **Alternatives:** one bot class with a difficulty number and `if` branches inside.
+- **Why:** each level can be read, tested and explained on its own, and a new one is one class
+  plus one line in the factory. The levels are checked by play, not by assumption: Medium
+  beat Easy in 80 % of 200 games and Hard beat Medium in 70 %.
+
+### 21. Bots hear what both players see, through two hooks
+
+- **Chosen:** `observe_turn(seat, capture)` and `observe_new_hand()`, called by `Match` for every
+  card played and every new hand; the default does nothing. Only `HardBot` uses them.
+- **Alternative:** give bots the game's history, or let them diff successive views.
+- **Why:** a card that captures never lands on the table, so a bot cannot see it in later
+  views; but both players saw it played. The hooks pass only that public information, and the
+  bot still never sees the opponent's hand.

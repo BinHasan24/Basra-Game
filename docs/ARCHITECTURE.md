@@ -18,6 +18,7 @@ basra-game/
 ├── src/basra/
 │   ├── __main__.py      entry point: python -m basra
 │   ├── core/            the game engine: rules, state, scoring
+│   ├── bots/            computer players: Easy, Medium, Hard
 │   ├── play/            match flow and words for players, without pygame
 │   ├── gui/             drawing and input, with pygame-ce
 │   ├── assets/          bundled fonts and card pictures (see docs/ASSETS.md)
@@ -31,7 +32,7 @@ basra-game/
     └── console/
 ```
 
-The folder `bots/` from docs/CODING_STANDARDS.md comes in phase 3. `play/` is new in
+`play/` is new in
 phase 2: it holds what the GUI, the bots and the console share and needs no screen.
 `console/` is not in the original plan: it was kept as a developer tool (see DECISIONS.md).
 
@@ -42,8 +43,8 @@ no network and no file access. Everything else depends on `core/`, never the oth
 
 ```
 __main__.py ──► gui/ ──► play/ ──► core/
+                          play/ ──► bots/ ──► core/
 __main__.py ──► console/ ──► core/
-(phase 3)  bots/ ──► core/
 ```
 
 ## `core/`: the game engine
@@ -96,13 +97,31 @@ PLAYING ──(last card of the hand)──► HAND_OVER ──(start_next_hand)
                                      GAME_OVER
 ```
 
+## `bots/`: computer players
+
+Each strategy is its own class behind `BasraBot` (Strategy pattern); `make_bot` turns a level
+into a bot in one place (Factory). Bots see only a `PlayerView` and use `core` for every rule.
+
+| Module | Responsibility |
+|---|---|
+| `base.py` | `BasraBot`: `get_name`, `choose_card(view)`, and the hooks `observe_turn` and `observe_new_hand` for what both players see |
+| `judgement.py` | A card's value: its gain now, whether it leaves a basra possible, the opponent's expected best reply |
+| `easy.py` | `EasyBot`: a random card that leaves no basra possible, if it has one |
+| `medium.py` | `MediumBot`: the most it can take now, minus a basra it would leave |
+| `hard.py` | `HardBot`: remembers the hand's played cards; gain minus the opponent's expected best reply |
+| `factory.py` | `Level` and `make_bot`; `LEVEL_NOTES` for the start screen |
+
+Measured over 200 games each, seats swapped: Medium beats Easy 80 %, Hard beats Medium 70 %
+and Easy 88 %.
+
 ## `play/`: words and match flow, without pygame
 
 | Module | Responsibility |
 |---|---|
 | `messages.py` | Every sentence the players read: card names, the capture preview (from `Capture.groups`), the last move, the cover, the hand-score cells and the winner |
 | `settings.py` | `Settings`: capture hints, card names, full screen; one frozen value the window reads |
-| `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
+| `setup.py` | `GameSetup` and `SeatChoice`: names, Person or Computer and level, points to win, settings; `make_match` builds the `Match` |
+| `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. Each seat is a person or a bot; a bot's turn is `BOT_TURN`, and every card a bot returns is checked (an error or a card it does not hold is logged and its first card is played). It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
 
 How a turn flows: the GUI turns a click into `Match.select(position)`; a second click on the
 same card calls `Match.play_selected()`, which calls `BasraGame.play_card` and moves to the
@@ -125,6 +144,7 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 | `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
 | `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
 | `screens.py` | `ScreenPainter`: the hand scores and the winner, over the darkened tray |
+| `menu.py` | `StartScreen`: edits a `GameSetup`; one list of controls with their rectangles serves drawing and clicking |
 | `handover.py` | `HandoverPainter`: between turns the hands change places face down (around the tray, never over the table), then the next hand turns over in a wave |
 | `motion.py` | `Animation` (start and duration on the app's clock, progress from 0 to 1) and the easing curves; time-based, so speed does not depend on the frame rate |
 | `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; it starts the hand-over movements and lets a click skip them; it reads time from a clock it is given, so tests control time; painters are remade only when the window size changes |

@@ -101,8 +101,11 @@ Basra has many local variants. This game makes these choices:
 The game is built in phases (see [docs/PROGRESS.md](docs/PROGRESS.md) for what works today):
 
 - Player vs Player on one computer. Your cards are hidden while the other player moves.
-- Player vs Computer, with three difficulty levels (phase 3).
+- Player vs Computer, at three levels: Easy, Medium and Hard.
 - Player vs AI: the opponent asks a language model which card to play (phase 4).
+
+Choose on the start screen: each player's name, Person or Computer (and its level), the points
+to win, and the settings.
 
 ## How to run
 
@@ -116,11 +119,12 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
-`python -m basra` opens the game window for two players on one computer:
+`python -m basra` opens the game window on its start screen. The options fill it in:
 
 ```bash
 python -m basra
 python -m basra --names Ali Sara --seed 42   # player names and repeatable deals
+python -m basra --points 51                  # a shorter game
 python -m basra --no-hints                   # harder: pointing shows only the card's name
 python -m basra --card-names                 # English names under all your cards
 python -m basra --windowed                   # start in a window instead of full screen
@@ -130,6 +134,8 @@ python -m basra --log INFO                   # also show the game log
 
 How to play in the window:
 
+- On the start screen, type the names (Tab moves between them), choose Person or Computer,
+  and press Enter or click "Start game". After the winner you come back to it.
 - Between turns the hands change places face down. Pass the computer; the next player clicks
   their cards (or presses Space) to turn them over.
 - Point at a card: it rises, shows its name, and shows what it would take, each group of the
