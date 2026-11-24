@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 
 import pygame
 import pytest
@@ -89,3 +90,13 @@ def test_a_whole_hand_of_positions_can_be_drawn(size: tuple[int, int]) -> None:
         view = game.current_view()
         painter.draw(surface, TableState(view, game.player_names, 0, "Last move text."))
         game.play_card(pick.choice(view.hand))
+
+
+def test_the_hint_is_drawn_only_when_given(painter: TablePainter) -> None:
+    state: TableState = demo_state(selected=None)
+    area: pygame.Rect = LAYOUT.rect(
+        (theme.MARGIN, theme.HINT_TOP, theme.HINT_WIDTH, theme.SMALL_SIZE * 2)
+    )
+    without: bytes = pixels(draw(painter, state), area)
+    with_hint: bytes = pixels(draw(painter, replace(state, hint="Click a card")), area)
+    assert without != with_hint

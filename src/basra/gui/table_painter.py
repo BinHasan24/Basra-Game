@@ -36,6 +36,7 @@ class TableState:
         selected: Position in the hand of the selected card, or ``None``.
         last_move: What the previous player did, in words, or ``None``.
         show_card_names: True to write each hand card's English name under it.
+        hint: How to play, shown under the status line, or ``None``.
     """
 
     view: PlayerView
@@ -43,6 +44,7 @@ class TableState:
     selected: int | None = None
     last_move: str | None = None
     show_card_names: bool = False
+    hint: str | None = None
 
     @property
     def preview(self) -> Capture | None:
@@ -76,6 +78,7 @@ class TablePainter:
         """
         surface.blit(self._tray.surface(), (0, 0))
         self._draw_header(surface, state)
+        self._draw_hint(surface, state.hint)
         self._draw_opponent(surface, state)
         self._draw_table(surface, state)
         self._draw_preview(surface, state.preview)
@@ -104,6 +107,16 @@ class TablePainter:
             self._text.render(self._fonts.small, status, theme.TEXT_QUIET),
             layout.point(theme.MARGIN, theme.STATUS_TOP),
         )
+
+    def _draw_hint(self, surface: pygame.Surface, hint: str | None) -> None:
+        """How to play, in small quiet lines under the status."""
+        if hint is None:
+            return
+        left, top = self._layout.point(theme.MARGIN, theme.HINT_TOP)
+        for line in wrap(hint, self._fonts.small, self._layout.px(theme.HINT_WIDTH)):
+            words: pygame.Surface = self._text.render(self._fonts.small, line, theme.TEXT_QUIET)
+            surface.blit(words, (left, top))
+            top += words.get_height()
 
     def _draw_opponent(self, surface: pygame.Surface, state: TableState) -> None:
         """The opponent's cards face down, and how many there are."""

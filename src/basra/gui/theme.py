@@ -96,6 +96,9 @@ PANEL_PADDING: int = 18
 SCORE_WIDTH: int = 300
 SCORE_HEIGHT: int = 48
 SCORE_GAP: int = 12
+HINT_TOP: int = 172
+"""How to play, under the status line, during a turn."""
+HINT_WIDTH: int = 300
 
 # --- Type scale (design units) ----------------------------------------------
 
