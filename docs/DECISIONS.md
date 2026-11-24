@@ -131,3 +131,18 @@ Newest decisions are added at the end.
 - **Why:** the GUI must hold no rules. No rule and no existing result changed: every earlier
   test still passes, and a new test checks on 300 random tables that each group adds up to
   the card's value and that the groups split the capture exactly.
+
+### 16. Card faces from Aguilar's deck, ivory and lightly aged
+
+- **Chosen:** Chris Aguilar's Vectorized Playing Cards (LGPL-3.0) with a warm ivory body,
+  corners at the game's radius and a light ageing of the paper only, rendered once to PNG by
+  `tools/render_cards.py`; the copper tray made 15 % darker. Chosen by the project owner on
+  24 Nov 2026 after samples in the game scene; it may change after the first play test.
+- **Alternatives:** cards drawn in code (rejected as not professional); four other free decks
+  scored by a rubric (Gate 1 report, section 12): Kennard's 1870 courts re-inked (CC0,
+  scored first by our room), Bellot's French pattern, a jumbo-index deck; a second research
+  chat also put Aguilar first.
+- **Why:** the most familiar and finest court drawings; ivory and the darker tray tie them to
+  the copper look; red against black stays at 3.12:1 after ageing and the cards stand out
+  from the tray at 4.36:1. PNGs keep the game free of an SVG library; the LGPL's conditions
+  are met as described in `docs/ASSETS.md`.

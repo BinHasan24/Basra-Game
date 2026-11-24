@@ -20,8 +20,11 @@ basra-game/
 │   ├── core/            the game engine: rules, state, scoring
 │   ├── play/            match flow and words for players, without pygame
 │   ├── gui/             drawing and input, with pygame-ce
-│   ├── assets/          bundled fonts (see docs/ASSETS.md)
+│   ├── assets/          bundled fonts and card pictures (see docs/ASSETS.md)
 │   └── console/         developer tool: play in the terminal
+├── tools/
+│   ├── render_cards.py  makes the card pictures from their SVG sources (run by hand)
+│   └── card_sources/    those SVG sources and their licence
 └── tests/               mirrors src/basra/
     ├── helpers.py       shared test helpers
     ├── core/
@@ -107,9 +110,8 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 |---|---|
 | `theme.py` | Design tokens of the "Copper Tray" look: colours, sizes, type scale |
 | `layout.py` | `Layout`: where every card, label and plate goes for one window size; `card_index_at` for clicks |
-| `assets.py` | `load_font`, `load_arabic_font`, `Fonts`: bundled fonts through `importlib.resources` |
-| `suits.py` | The four suit symbols drawn as shapes |
-| `cards.py` | `CardRenderer`: card faces and backs, drawn at twice the size, shrunk and cached |
+| `assets.py` | `load_font`, `load_arabic_font`, `Fonts`, `load_image`: bundled files through `importlib.resources` |
+| `cards.py` | `CardRenderer`: the card pictures, each loaded once and scaled to the layout's card size; `card_file_name` |
 | `tray.py` | `TrayBackground`: the room, the lamp light and the copper tray, drawn once per window size |
 | `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
 | `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
