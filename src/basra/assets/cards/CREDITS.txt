@@ -1,0 +1,17 @@
+Card pictures of the Basra game
+===============================
+
+Faces (AS.png ... KC.png, 52 files)
+  Based on "Vectorized Playing Cards" by Chris Aguilar
+  (https://code.google.com/p/vectorized-playing-cards/), as optimised by
+  Digital Design Labs in "responsive-playing-cards"
+  (https://github.com/digitaldesignlabs/responsive-playing-cards, commit 57a66b5).
+  Licence: GNU Lesser General Public License, version 3 (LGPL-3.0.txt, which builds on
+  GPL-3.0.txt).
+
+  Changed for this game by tools/render_cards.py: warm ivory card body, rounded corners,
+  light paper ageing, rendered to PNG. The SVG sources and the script are in the game's
+  source repository, under tools/: https://github.com/BinHasan24/Basra-Game
+
+Back (back.png)
+  Drawn for this game: an eight-point-star lattice in brass on deep red.

@@ -12,6 +12,8 @@ dependencies = ["pygame-ce>=2.5.8"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.11", "mypy>=1.15"]
+# Only for tools/render_cards.py, which makes the card pictures; the game does not need it.
+assets = ["resvg-py>=0.5"]
 
 [project.scripts]
 basra = "basra.__main__:main"
@@ -20,7 +22,7 @@ basra = "basra.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"basra.assets" = ["fonts/*.ttf", "fonts/*.txt"]
+"basra.assets" = ["fonts/*.ttf", "fonts/*.txt", "cards/*.png", "cards/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

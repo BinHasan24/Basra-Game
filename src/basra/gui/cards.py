@@ -11,7 +11,7 @@ import logging
 
 import pygame
 
-from basra.core.cards import Card, Rank
+from basra.core.cards import Card, Rank, Suit
 from basra.gui import theme
 from basra.gui.assets import BOLD, load_font
 from basra.gui.layout import Layout
@@ -20,6 +20,27 @@ from basra.gui.suits import draw_suit, suit_color
 logger: logging.Logger = logging.getLogger(__name__)
 
 _PICTURE_RANKS: frozenset[Rank] = frozenset({Rank.JACK, Rank.QUEEN, Rank.KING})
+
+BACK_FILE: str = "back.png"
+"""File name of the card back in ``basra/assets/cards``."""
+_SUIT_LETTERS: dict[Suit, str] = {
+    Suit.SPADES: "S",
+    Suit.HEARTS: "H",
+    Suit.DIAMONDS: "D",
+    Suit.CLUBS: "C",
+}
+
+
+def card_file_name(card: Card) -> str:
+    """Return the file name of a card's picture in ``basra/assets/cards``.
+
+    Args:
+        card: The card.
+
+    Returns:
+        The rank and the suit's letter, e.g. ``"10H.png"`` for the ten of hearts.
+    """
+    return f"{card.rank.value}{_SUIT_LETTERS[card.suit]}.png"
 
 
 class CardRenderer:
