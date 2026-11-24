@@ -155,6 +155,11 @@ class Match:
         return results[-1] if results else None
 
     @property
+    def winning_score(self) -> int:
+        """The points to win this game."""
+        return self._game.winning_score
+
+    @property
     def hand_number(self) -> int:
         """The current hand, starting from 1."""
         return self._game.hand_number
