@@ -59,13 +59,17 @@ class TablePainter:
 
     Args:
         layout: The window geometry.
+        tray: The background to share with other screens; a new one if ``None``.
+        fonts: The fonts to share with other screens; loaded if ``None``.
     """
 
-    def __init__(self, layout: Layout) -> None:
+    def __init__(
+        self, layout: Layout, tray: TrayBackground | None = None, fonts: Fonts | None = None
+    ) -> None:
         self._layout: Layout = layout
-        self._fonts: Fonts = Fonts.for_layout(layout)
+        self._fonts: Fonts = fonts if fonts is not None else Fonts.for_layout(layout)
         self._cards: CardRenderer = CardRenderer(layout)
-        self._tray: TrayBackground = TrayBackground(layout)
+        self._tray: TrayBackground = tray if tray is not None else TrayBackground(layout)
         self._text: TextCache = TextCache()
         self._veil: pygame.Surface = self._draw_veil()
 

@@ -100,9 +100,25 @@ HINT_TOP: int = 172
 """How to play, under the status line, during a turn."""
 HINT_WIDTH: int = 300
 
+# --- Screens between turns: the cover, the hand scores, the winner ----------
+
+SCREEN_PANEL: tuple[int, int, int, int] = (320, 170, 960, 470)
+"""The panel in the middle of these screens: left, top, width, height."""
+SCREEN_PADDING: int = 44
+SCREEN_LINE_GAP: int = 12
+SCREEN_SECTION_GAP: int = 28
+SCREEN_NAME_COLUMN: int = 190
+"""Width of the names column in the hand-score table."""
+SCREEN_NUMBER_COLUMN: int = 110
+"""Width of each number column in the hand-score table."""
+SHADE_ALPHA: int = 165
+"""How strongly the tray is darkened behind these screens (0-255)."""
+
 # --- Type scale (design units) ----------------------------------------------
 
 TITLE_SIZE: int = 50
+SCREEN_TITLE_SIZE: int = 44
+"""Headings of the screens between turns, in the bold face."""
 HEADING_SIZE: int = 26
 BODY_SIZE: int = 22
 SMALL_SIZE: int = 18

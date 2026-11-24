@@ -7,18 +7,15 @@ import random
 import pytest
 
 from basra.core.constants import CARDS_PER_DEAL, ROUNDS_PER_HAND
-from basra.core.game import BasraGame, TurnResult
+from basra.core.game import TurnResult
 from basra.core.scoring import HandResult
 from basra.play.match import Match, Stage
+from helpers import new_match
 
 DECK_SIZE: int = 52
 TURNS_PER_HAND: int = 2 * CARDS_PER_DEAL * ROUNDS_PER_HAND
 MAX_HANDS: int = 40
 """Far more hands than a game to 101 ever takes; reaching it means the flow is stuck."""
-
-
-def new_match(seed: int = 1) -> Match:
-    return Match(BasraGame(("Hussein", "Sara"), rng=random.Random(seed)))
 
 
 def play_one(match: Match, rng: random.Random) -> TurnResult | None:

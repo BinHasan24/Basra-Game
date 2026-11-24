@@ -104,12 +104,14 @@ class Fonts:
 
     Attributes:
         title_arabic: The Arabic title.
+        title: Headings of the screens between turns.
         heading: Names and short headings.
         body: Sentences.
         small: Notes and card names.
     """
 
     title_arabic: pygame.font.Font
+    title: pygame.font.Font
     heading: pygame.font.Font
     body: pygame.font.Font
     small: pygame.font.Font
@@ -126,6 +128,7 @@ class Fonts:
         """
         return cls(
             title_arabic=load_arabic_font(ARABIC_TITLE, layout.px(theme.TITLE_SIZE)),
+            title=load_font(BOLD, layout.px(theme.SCREEN_TITLE_SIZE)),
             heading=load_font(SEMIBOLD, layout.px(theme.HEADING_SIZE)),
             body=load_font(REGULAR, layout.px(theme.BODY_SIZE)),
             small=load_font(REGULAR, layout.px(theme.SMALL_SIZE)),
