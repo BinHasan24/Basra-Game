@@ -12,6 +12,7 @@ from enum import Enum, auto
 
 import pygame
 
+from basra.bots.ai_client import AiConfig
 from basra.bots.factory import LEVEL_NOTES, Level
 from basra.core.constants import MAX_WINNING_SCORE
 from basra.gui import theme
@@ -32,6 +33,11 @@ OTHER_POINTS: str = "Other..."
 START_LABEL: str = "Start game"
 START_HINT: str = "Enter starts, Tab moves between names"
 PERSON_NOTE: str = "A person at this computer."
+AI_NOTE: str = "Asks {model}. If no card comes in {seconds:g} seconds, the hard computer plays it."
+NO_AI_NOTE: str = (
+    "No AI is set up on this computer, so the hard computer plays this seat. "
+    'README.md, "Player vs AI", says how to set it up.'
+)
 POINTS_DIGITS: int = len(str(MAX_WINNING_SCORE))
 TOGGLES: tuple[tuple[str, str, str], ...] = (
     ("capture_hints", "Capture hints", "Point at a card to see what it takes"),
@@ -39,6 +45,20 @@ TOGGLES: tuple[tuple[str, str, str], ...] = (
     ("full_screen", "Full screen", "F11 switches at any time"),
 )
 """Each setting: its field in ``Settings``, its label, and its note."""
+
+
+def ai_note(config: AiConfig | None) -> str:
+    """The note under an AI seat: which model it asks, or that no AI is set up.
+
+    Args:
+        config: The AI settings, or ``None``.
+
+    Returns:
+        One or two sentences for the start screen. The key is never part of them.
+    """
+    if config is None:
+        return NO_AI_NOTE
+    return AI_NOTE.format(model=config.description, seconds=config.timeout)
 
 
 class Control(Enum):
@@ -307,15 +327,21 @@ class StartScreen:
             self._fonts.small, f"Player {seat + 1}", theme.TEXT_QUIET
         )
         surface.blit(label, self._inside(box, theme.MENU_LABEL_TOP))
-        choice: SeatChoice = self._setup.seats[seat]
-        computer: bool = choice.kind is SeatKind.COMPUTER
-        note: str = LEVEL_NOTES[choice.level] if computer else PERSON_NOTE
-        left, top = self._inside(box, theme.MENU_NOTE_TOP if computer else theme.MENU_LEVEL_TOP)
+        note, note_top = self._seat_note(self._setup.seats[seat])
+        left, top = self._inside(box, note_top)
         width: int = self._layout.px(box[2] - 2 * theme.MENU_PADDING)
         for line in wrap(note, self._fonts.small, width):
             words: pygame.Surface = self._text.render(self._fonts.small, line, theme.TEXT_QUIET)
             surface.blit(words, (left, top))
             top += words.get_height()
+
+    def _seat_note(self, choice: SeatChoice) -> tuple[str, float]:
+        """The note under a seat's chips, and how far down its panel it starts."""
+        if choice.kind is SeatKind.COMPUTER:
+            return LEVEL_NOTES[choice.level], theme.MENU_NOTE_TOP
+        if choice.kind is SeatKind.AI:
+            return ai_note(self._setup.ai), theme.MENU_LEVEL_TOP
+        return PERSON_NOTE, theme.MENU_LEVEL_TOP
 
     def _draw_game_texts(self, surface: pygame.Surface) -> None:
         """The points heading and note, and each setting's label and note."""

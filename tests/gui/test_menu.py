@@ -5,10 +5,11 @@ from __future__ import annotations
 import pygame
 import pytest
 
+from basra.bots.ai_client import AiConfig, Provider
 from basra.bots.factory import Level
 from basra.gui.assets import Fonts
 from basra.gui.layout import Layout
-from basra.gui.menu import Control, Spot, StartScreen
+from basra.gui.menu import NO_AI_NOTE, Control, Spot, StartScreen, ai_note
 from basra.gui.tray import TrayBackground
 from basra.play.setup import GameSetup, SeatChoice, SeatKind
 from helpers import SCREEN_SIZES
@@ -123,3 +124,31 @@ def test_the_screen_draws_at_every_size_with_every_control_inside_it(
     window: pygame.Rect = surface.get_rect()
     for control in start.controls():
         assert window.contains(control.rect)
+
+
+def test_the_ai_chip_makes_an_ai_seat_without_level_chips() -> None:
+    start: StartScreen = screen()
+    start.click(spot(start, Control.KIND, (1, SeatKind.AI)).rect.center)
+    assert start.setup.seats[1].kind is SeatKind.AI
+    assert not [s for s in start.controls() if s.control is Control.LEVEL]
+
+
+def test_the_ai_note_names_the_model_or_says_there_is_none() -> None:
+    assert ai_note(None) == NO_AI_NOTE
+    config: AiConfig = AiConfig(Provider.ANTHROPIC, "claude-haiku-5-5", "sk-secret", "u")
+    note: str = ai_note(config)
+    assert note == (
+        "Asks claude-haiku-5-5 (anthropic). If no card comes in 8 seconds, "
+        "the hard computer plays it."
+    )
+    assert "sk-secret" not in note
+
+
+@pytest.mark.parametrize("size", SCREEN_SIZES)
+def test_an_ai_seat_draws_at_every_size(size: tuple[int, int]) -> None:
+    layout: Layout = Layout(*size)
+    setup: GameSetup = GameSetup().with_seat(1, SeatChoice(kind=SeatKind.AI))
+    start: StartScreen = screen(setup, layout)
+    surface: pygame.Surface = pygame.Surface(size)
+    start.draw(surface)
+    assert all(surface.get_rect().contains(s.rect) for s in start.controls())
