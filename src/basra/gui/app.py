@@ -29,7 +29,7 @@ from basra.gui.screens import ScreenPainter
 from basra.gui.table_painter import HandShown, TablePainter, TableState
 from basra.gui.tray import TrayBackground
 from basra.play.match import Match, Stage
-from basra.play.messages import reveal_line
+from basra.play.messages import reveal_line, thinking_line
 from basra.play.settings import Settings
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -39,6 +39,8 @@ FRAMES_PER_SECOND: int = 60
 WINDOW_SHARE: float = 0.9
 """The first window fills this share of the desktop, keeping the design's proportions."""
 LEFT_BUTTON: int = 1
+BOT_THINK_SECONDS: float = 0.9
+"""How long a bot seems to think before its card is played, so people can follow it."""
 TURN_HINT: str = (
     "Point at a card to see it, click to play it. Keys: 1 to 4 choose, Enter plays, "
     "N shows all card names, F11 switches full screen."
@@ -128,6 +130,8 @@ class GuiApp:
         self._painters: _Painters | None = None
         self._screen: pygame.Surface | None = None
         self._motion: _Motion | None = None
+        self._bot_wait: Animation | None = None
+        """While a bot seems to think: when its card will be played."""
 
     @property
     def match(self) -> Match:
@@ -161,6 +165,7 @@ class GuiApp:
         while self._running:
             for event in pygame.event.get():
                 self.handle(event)
+            self.update()
             if self._screen is not None:
                 self.draw(self._screen)
             pygame.display.flip()
@@ -178,6 +183,18 @@ class GuiApp:
             "Full screen" if self._settings.full_screen else "Window",
             *self._screen.get_size(),
         )
+
+    def update(self) -> None:
+        """Move the game on by itself: a bot plays once its thinking time is over."""
+        if self._match.stage is not Stage.BOT_TURN:
+            self._bot_wait = None
+            return
+        now: float = self._clock()
+        if self._bot_wait is None:
+            self._bot_wait = Animation(now, BOT_THINK_SECONDS)
+        elif self._bot_wait.is_done(now):
+            self._bot_wait = None
+            self._match.play_bot_turn()
 
     def handle(self, event: pygame.event.Event) -> None:
         """React to one window event.
@@ -204,6 +221,8 @@ class GuiApp:
         stage: Stage = self._match.stage
         if stage is Stage.TURN:
             self._draw_turn(surface, painters)
+        elif stage is Stage.BOT_TURN:
+            painters.table.draw(surface, self._bot_turn_state())
         elif stage is Stage.COVER:
             self._draw_handover(surface, painters)
         elif stage is Stage.HAND_OVER:
@@ -322,6 +341,18 @@ class GuiApp:
             show_card_names=self._settings.card_names,
             hint=TURN_HINT,
             hints=self._settings.capture_hints,
+        )
+
+    def _bot_turn_state(self) -> TableState:
+        """A bot's turn, seen from the side of the person at the screen."""
+        name: str = self._match.current_name
+        return TableState(
+            view=self._match.screen_view,
+            names=self._match.names,
+            last_move=self._match.last_move,
+            show_card_names=self._settings.card_names,
+            banner=thinking_line(name),
+            turn_seat=self._match.current_seat,
         )
 
     def _draw_turn(self, surface: pygame.Surface, painters: _Painters) -> None:

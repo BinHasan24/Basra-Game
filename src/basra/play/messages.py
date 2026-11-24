@@ -145,6 +145,11 @@ def reveal_line(player_name: str) -> str:
     return f"{player_name}, click your cards or press Space to turn them over"
 
 
+def thinking_line(player_name: str) -> str:
+    """Say that a computer player is about to play, e.g. ``"Hard computer is choosing..."``."""
+    return f"{player_name} is choosing a card..."
+
+
 def leftover_line(player_name: str, card_count: int) -> str:
     """Say who received the cards left on the table at the end of a hand.
 

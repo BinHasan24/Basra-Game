@@ -55,6 +55,8 @@ class TableState:
         hand_shown: How the current player's hand is drawn.
         opponent_shown: False while the opponent's cards are being moved elsewhere.
         banner: A short message on a plate above the hand, or ``None``.
+        turn_seat: Whose turn it is, when that is not the player whose view is drawn (a
+            bot's turn, seen from the person's side). ``None`` means the view's own seat.
     """
 
     view: PlayerView
@@ -67,6 +69,12 @@ class TableState:
     hand_shown: HandShown = HandShown.FACE_UP
     opponent_shown: bool = True
     banner: str | None = None
+    turn_seat: int | None = None
+
+    @property
+    def seat_to_play(self) -> int:
+        """The seat whose turn it is."""
+        return self.view.seat if self.turn_seat is None else self.turn_seat
 
     @property
     def preview(self) -> Capture | None:
@@ -127,7 +135,7 @@ class TablePainter:
             theme.DESIGN_WIDTH - theme.MARGIN, theme.HEADER_TOP
         )
         surface.blit(title, title.get_rect(topright=right_edge))
-        turn: str = f"{state.names[view.seat]}'s turn"
+        turn: str = f"{state.names[state.seat_to_play]}'s turn"
         surface.blit(
             self._text.render(self._fonts.heading, turn, theme.TEXT),
             layout.point(theme.MARGIN, theme.TURN_TOP),
@@ -279,7 +287,7 @@ class TablePainter:
         padding: int = self._layout.px(theme.PANEL_PADDING)
         radius: int = self._layout.px(theme.PANEL_RADIUS)
         for seat, plate in enumerate(self._layout.score_rects()):
-            edge: theme.Color = theme.BRASS if seat == state.view.seat else theme.PANEL_EDGE
+            edge: theme.Color = theme.BRASS if seat == state.seat_to_play else theme.PANEL_EDGE
             pygame.draw.rect(surface, theme.PANEL, plate, border_radius=radius)
             pygame.draw.rect(surface, edge, plate, self._layout.px(1.5), radius)
             name: pygame.Surface = self._text.render(

@@ -208,3 +208,10 @@ def test_hidden_hands_leave_their_places_empty(painter: TablePainter) -> None:
 def test_no_preview_while_the_hand_is_face_down() -> None:
     state: TableState = replace(demo_state(selected=0), hand_shown=HandShown.FACE_DOWN)
     assert state.preview is None
+
+
+def test_the_turn_seat_names_the_player_to_play_from_the_others_side() -> None:
+    state: TableState = demo_state(selected=None)
+    assert state.seat_to_play == state.view.seat
+    other: int = 1 - state.view.seat
+    assert replace(state, turn_seat=other).seat_to_play == other

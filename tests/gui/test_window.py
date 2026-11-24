@@ -7,11 +7,14 @@ import random
 import pygame
 import pytest
 
+from basra.bots.base import BasraBot
+from basra.bots.medium import MediumBot
 from basra.core.cards import Card
+from basra.core.game import BasraGame
 from basra.gui.app import GuiApp, first_window_size
 from basra.gui.cards import CardRenderer
 from basra.gui.layout import Layout
-from basra.play.match import Stage
+from basra.play.match import Match, Stage
 from basra.play.settings import Settings
 from helpers import new_match, play_until
 
@@ -294,3 +297,66 @@ def test_the_turning_hand_ends_face_up() -> None:
         app.draw(pygame.Surface(SIZE))
         clock.wait(0.1)
     assert not app.is_moving
+
+
+def bot_app(clock: FakeClock, bot_seat: int = 0) -> GuiApp:
+    """A person against the medium computer; with ``bot_seat`` 0 the person plays first."""
+
+    def new() -> Match:
+        bots: list[BasraBot | None] = [None, None]
+        bots[bot_seat] = MediumBot()
+        return Match(BasraGame(("Hussein", "Computer"), rng=random.Random(5)), bots)
+
+    app: GuiApp = GuiApp(new, None, clock)
+    app.draw(pygame.Surface(SIZE))
+    return app
+
+
+def test_the_computer_plays_after_its_thinking_time() -> None:
+    clock: FakeClock = FakeClock()
+    app: GuiApp = bot_app(clock, bot_seat=1)  # seat 1 plays first: the computer
+    assert stage(app) is Stage.BOT_TURN
+    app.update()
+    clock.wait(0.2)
+    app.update()
+    assert stage(app) is Stage.BOT_TURN  # still thinking
+    clock.wait(1.0)
+    app.update()
+    assert stage(app) is Stage.TURN
+    assert app.match.last_move is not None
+    assert app.match.last_move.startswith("Computer played")
+
+
+def test_against_the_computer_the_persons_hand_stays_up_and_its_hand_is_never_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock: FakeClock = FakeClock()
+    app: GuiApp = bot_app(clock, bot_seat=1)
+    computer_hand: set[Card] = set(app.match.view.hand)  # the computer plays first
+    person_hand: set[Card] = set(app.match.screen_view.hand)
+    seen: set[Card] = faces_drawn_while(monkeypatch, app, clock)
+    assert person_hand <= seen
+    assert not computer_hand & seen
+
+
+def test_after_the_persons_card_the_computer_plays_without_any_hand_over() -> None:
+    clock: FakeClock = FakeClock()
+    app: GuiApp = bot_app(clock, bot_seat=0)  # the person plays first
+    assert stage(app) is Stage.TURN
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    assert stage(app) is Stage.BOT_TURN
+    assert not app.is_moving
+    app.update()
+    clock.wait(2)
+    app.update()
+    assert stage(app) is Stage.TURN
+
+
+def test_a_bots_turn_is_drawn_with_its_name() -> None:
+    clock: FakeClock = FakeClock()
+    app: GuiApp = bot_app(clock, bot_seat=1)
+    surface: pygame.Surface = pygame.Surface((1366, 768))
+    surface.fill((255, 0, 255))
+    app.draw(surface)
+    assert surface.get_at((0, 0))[:3] != (255, 0, 255)

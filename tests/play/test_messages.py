@@ -18,6 +18,7 @@ from basra.play.messages import (
     preview_parts,
     reveal_line,
     score_cells,
+    thinking_line,
     turn_title,
     winner_line,
 )
@@ -141,3 +142,7 @@ def test_a_basra_ends_the_preview_parts() -> None:
 
 def test_a_card_that_takes_nothing_has_no_group_in_the_preview() -> None:
     assert parts("5s", "8h 9d") == [("Five of Spades stays on the table", None)]
+
+
+def test_the_thinking_line_names_the_computer() -> None:
+    assert thinking_line("Hard computer") == "Hard computer is choosing a card..."
