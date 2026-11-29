@@ -1,4 +1,4 @@
-"""Helpers shared by the tests: card parsing and a deck in a chosen order."""
+"""Helpers shared by the tests: cards, decks, screen sizes and matches played forward."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from collections.abc import MutableSequence, Sequence
 from typing import Any
 
 from basra.core.cards import Card, full_deck
+from basra.core.game import BasraGame
+from basra.play.match import Match, Stage
 
 
 def cards(text: str) -> list[Card]:
@@ -30,3 +32,22 @@ class StackedRandom(random.Random):
     def shuffle(self, x: MutableSequence[Any]) -> None:
         """Arrange ``x`` so that cards are drawn in the chosen order (top is last)."""
         x[:] = list(reversed(self._order))
+
+
+SCREEN_SIZES: tuple[tuple[int, int], ...] = ((1366, 768), (1920, 1080), (2560, 1440))
+"""The three window sizes every GUI screen is checked at."""
+
+
+def new_match(seed: int = 1) -> Match:
+    """A match between Hussein and Sara with a reproducible deal."""
+    return Match(BasraGame(("Hussein", "Sara"), rng=random.Random(seed)))
+
+
+def play_until(match: Match, stage: Stage, rng: random.Random) -> None:
+    """Play random cards, going on from every waiting screen, until ``stage`` is reached."""
+    while match.stage is not stage:
+        if match.stage is Stage.TURN:
+            match.select(rng.randrange(len(match.view.hand)))
+            match.play_selected()
+        else:
+            match.confirm()

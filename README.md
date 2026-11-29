@@ -95,9 +95,11 @@ Basra has many local variants. This game makes these choices:
 
 ## Game modes
 
+The game is built in phases (see [docs/PROGRESS.md](docs/PROGRESS.md) for what works today):
+
 - Player vs Player on one computer. Your cards are hidden while the other player moves.
-- Player vs Computer, with three difficulty levels.
-- Player vs AI: the opponent asks a language model which card to play.
+- Player vs Computer, with three difficulty levels (phase 3).
+- Player vs AI: the opponent asks a language model which card to play (phase 4).
 
 ## How to run
 
@@ -111,18 +113,31 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
-The graphical interface is not ready yet. Until it is, `python -m basra` starts a text
-version for two players at one terminal. It is a developer tool for trying the game engine.
+`python -m basra` opens the game window for two players on one computer:
 
 ```bash
 python -m basra
-python -m basra --names Ali Sara --seed 42   # player names and a repeatable deal
+python -m basra --names Ali Sara --seed 42   # player names and repeatable deals
+python -m basra --no-hints                   # harder: pointing shows only the card's name
+python -m basra --card-names                 # English names under all your cards
+python -m basra --windowed                   # start in a window instead of full screen
+python -m basra --console                    # the text version, a developer tool
 python -m basra --log INFO                   # also show the game log
 ```
 
+How to play in the window:
+
+- Between turns the hands change places face down. Pass the computer; the next player clicks
+  their cards (or presses Space) to turn them over.
+- Point at a card: it rises, shows its name, and shows what it would take, each group of the
+  capture in its own colour. Click it once to play it. Keys: 1 to 4 (or the arrows) choose,
+  Enter plays, Escape clears the choice, N shows all card names, F11 switches full screen.
+- After each hand the scores are shown; Space or a click deals the next hand.
+
 ## Development
 
-Before every commit, run the four checks. All of them must pass:
+Before every commit, run the four checks. All of them must pass. GitHub Actions runs the
+same checks on Windows, macOS and Linux for every pull request:
 
 ```bash
 ruff format .
@@ -131,10 +146,13 @@ mypy src
 pytest --cov=basra
 ```
 
-The code is organised in `src/basra/core/` (the game engine) and `src/basra/console/`
-(the text version). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module,
+The code is organised in `src/basra/core/` (the game engine), `src/basra/play/` (the
+match flow, without pygame), `src/basra/gui/` (the window) and `src/basra/console/` (the
+text version). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for every module,
 and [docs/DECISIONS.md](docs/DECISIONS.md) for why it is built this way.
 
 ## Credits
 
 - Rules: [Basra on pagat.com](https://www.pagat.com/fishing/basra.html), by John McLeod.
+- Card faces: Chris Aguilar's Vectorized Playing Cards (LGPL-3.0); fonts: IBM Plex Sans
+  Condensed and Aref Ruqaa (SIL OFL). Details and licences in [docs/ASSETS.md](docs/ASSETS.md).

@@ -18,14 +18,21 @@ basra-game/
 ├── src/basra/
 │   ├── __main__.py      entry point: python -m basra
 │   ├── core/            the game engine: rules, state, scoring
+│   ├── play/            match flow and words for players, without pygame
+│   ├── gui/             drawing and input, with pygame-ce
+│   ├── assets/          bundled fonts and card pictures (see docs/ASSETS.md)
 │   └── console/         developer tool: play in the terminal
+├── tools/
+│   ├── render_cards.py  makes the card pictures from their SVG sources (run by hand)
+│   └── card_sources/    those SVG sources and their licence
 └── tests/               mirrors src/basra/
     ├── helpers.py       shared test helpers
     ├── core/
     └── console/
 ```
 
-The folders `bots/`, `gui/` and `assets/` from docs/CODING_STANDARDS.md come in later phases.
+The folder `bots/` from docs/CODING_STANDARDS.md comes in phase 3. `play/` is new in
+phase 2: it holds what the GUI, the bots and the console share and needs no screen.
 `console/` is not in the original plan: it was kept as a developer tool (see DECISIONS.md).
 
 ## The rule that holds everything together
@@ -34,8 +41,9 @@ The folders `bots/`, `gui/` and `assets/` from docs/CODING_STANDARDS.md come in 
 no network and no file access. Everything else depends on `core/`, never the other way.
 
 ```
+__main__.py ──► gui/ ──► play/ ──► core/
 __main__.py ──► console/ ──► core/
-(later)  gui/ ──► core/      bots/ ──► core/
+(phase 3)  bots/ ──► core/
 ```
 
 ## `core/`: the game engine
@@ -88,6 +96,39 @@ PLAYING ──(last card of the hand)──► HAND_OVER ──(start_next_hand)
                                      GAME_OVER
 ```
 
+## `play/`: words and match flow, without pygame
+
+| Module | Responsibility |
+|---|---|
+| `messages.py` | Every sentence the players read: card names, the capture preview (from `Capture.groups`), the last move, the cover, the hand-score cells and the winner |
+| `settings.py` | `Settings`: capture hints, card names, full screen; one frozen value the window reads |
+| `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
+
+How a turn flows: the GUI turns a click into `Match.select(position)`; a second click on the
+same card calls `Match.play_selected()`, which calls `BasraGame.play_card` and moves to the
+cover (or to the hand scores after the last card). The GUI then draws whatever stage the match
+is in. Nothing in `play/` imports pygame, so the whole flow is tested without a window,
+including a soak test of 1,000 random games.
+
+## `gui/`: drawing and input
+
+Sizes come from a 1600 x 900 design canvas. `Layout` scales it by one factor to fit the
+window, so text is drawn at its real pixel size and stays sharp at every window size.
+
+| Module | Responsibility |
+|---|---|
+| `theme.py` | Design tokens of the "Copper Tray" look: colours, sizes, type scale |
+| `layout.py` | `Layout`: where every card, label and plate goes for one window size; `card_index_at` for clicks |
+| `assets.py` | `load_font`, `load_arabic_font`, `Fonts`, `load_image`: bundled files through `importlib.resources` |
+| `cards.py` | `CardRenderer`: the card pictures, each loaded once and scaled to the layout's card size; `card_file_name` |
+| `tray.py` | `TrayBackground`: the room, the lamp light and the copper tray, drawn once per window size |
+| `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
+| `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
+| `screens.py` | `ScreenPainter`: the hand scores and the winner, over the darkened tray |
+| `handover.py` | `HandoverPainter`: between turns the hands change places face down (around the tray, never over the table), then the next hand turns over in a wave |
+| `motion.py` | `Animation` (start and duration on the app's clock, progress from 0 to 1) and the easing curves; time-based, so speed does not depend on the frame rate |
+| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; it starts the hand-over movements and lets a click skip them; it reads time from a clock it is given, so tests control time; painters are remade only when the window size changes |
+
 ## `console/`: developer tool
 
 | Module | Responsibility |
@@ -96,11 +137,13 @@ PLAYING ──(last card of the hand)──► HAND_OVER ──(start_next_hand)
 
 ## `__main__.py`
 
-Reads the command line (`--names`, `--seed`, `--log`), configures logging once,
-creates the game with a `random.Random(seed)` and starts the console.
+Reads the command line (`--names`, `--seed`, `--console`, `--card-names`, `--log`),
+configures logging once, creates one `random.Random(seed)` for the session, and opens the
+window (`GuiApp`) or, with `--console`, the text version. It is the only module that prints.
 
 ## `tests/`
 
 The folders mirror `src/basra/`. `helpers.py` has `cards("10h 4d QS")` to write cards
-as text and `StackedRandom`, which puts the deck in a chosen order so a test can set
-up an exact deal. No test uses the network or a screen.
+as text, `StackedRandom`, which puts the deck in a chosen order so a test can set
+up an exact deal, and `new_match` / `play_until` to play a match forward to a stage. No
+test uses the network or a screen: the GUI tests run pygame with its dummy video driver.

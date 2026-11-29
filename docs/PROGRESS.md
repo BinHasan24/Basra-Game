@@ -27,17 +27,12 @@ captures, basra, end of hand, scoring.
 
 ### Checks
 
-In Claude's environment: `ruff format .`, `ruff check .`, `mypy src` and `pytest` all pass.
+All four checks pass on Python 3.14.6 (measured on 24 Nov): 442 tests, coverage 99% for
+`core/`, 94% for `console/`, 95% in total.
 
 ### Known limitations
 
-- Claude's environment has Python 3.13, not 3.14, so the checks above ran on 3.13.
-  The code uses nothing that differs between the two, but the checks should be run
-  once on 3.14.
-- pytest-cov is not installed in Claude's environment, so `pytest --cov=basra` could not
-  run there. Coverage was measured roughly with Python's built-in line monitoring instead:
-  about 98% for `core/` and 94% for the whole package (`__main__.py` has no test).
-  Run `pytest --cov=basra` locally for the real figure.
+- `__main__.py` has no test (0% coverage).
 - In the text version both players see the screen, so hands are not hidden between
   turns. Hidden hands come with the GUI in phase 2.
 
@@ -55,3 +50,44 @@ In Claude's environment: `ruff format .`, `ruff check .`, `mypy src` and `pytest
 - Why the engine is passive, and how `play_card` → `TurnResult` drives a whole game.
 - Why the rules are functions and not classes, and where the Strategy pattern will be used.
 - How `StackedRandom` lets a test set up an exact deal.
+
+## Phase 2: GUI and Player vs Player (in progress)
+
+### What was done
+
+- **The playing screen** (`gui/table_painter.py`): the copper tray, the table, the hand, the
+  opponent's face-down cards, the capture preview ("Ten of Diamonds takes 2 + 8 and 10") with
+  brass rings on the cards it takes, the last move and the scores. It scales to any window.
+- **Real card pictures** (`gui/cards.py`, `tools/render_cards.py`): Chris Aguilar's deck with an
+  ivory body, rounded corners and a light ageing, chosen on 24 Nov from samples
+  (DECISIONS.md, entry 16). The tray was made 15 % darker so the cards stand out.
+- **The match flow** (`play/match.py`): the cover between turns, the turn, the hand scores and
+  the winner, without pygame (DECISIONS.md, entry 17).
+- **The window** (`gui/app.py`, `gui/screens.py`): `python -m basra` now opens it. Mouse:
+  click a card to preview, click again to play. Keys: 1 to 4, arrows, Enter, Escape, N for
+  card names, Space to go on. A new game starts after the winner.
+
+### Checks
+
+All four checks pass on Python 3.14.6 (24 Nov): 939 tests, 99 % coverage in total, 100 % for
+`play/`. A soak test plays 1,000 random games to the end through `Match` (about 4 s) and checks
+after every hand that all 52 cards reached the players' piles. Drawing a turn takes 1.4 ms
+(p50) and 1.8 ms (p95) at 1920 x 1080; the first frame takes about 0.4 s while the tray, the
+fonts and the cards are prepared.
+
+### Known limitations
+
+- No animation yet: a played card jumps to its place (slice 3).
+- No start menu: names and options come from the command line. The choice between human,
+  computer and AI players comes with the bots in phase 3.
+- Not yet run on Windows or macOS by hand; CI runs the tests there once the branch is pushed.
+
+### Be ready to explain
+
+- Why `Match` sits between the engine and the window, and how one click becomes
+  `select` → `play_selected` → `BasraGame.play_card` (ARCHITECTURE.md, `play/`).
+- How the cover keeps a hand private, and the test that proves it: two different deals give
+  identical cover pictures.
+- Why the painters are rebuilt only when the window size changes (they keep pictures made
+  for one size), and why text is rendered at its real size instead of stretched.
+- What the LGPL asks of us for the card pictures, and where each condition is met (ASSETS.md).

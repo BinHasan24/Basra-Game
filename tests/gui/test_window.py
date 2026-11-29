@@ -1,0 +1,296 @@
+"""Tests for the game window (gui/app.py): events become match actions, every stage is drawn."""
+
+from __future__ import annotations
+
+import random
+
+import pygame
+import pytest
+
+from basra.core.cards import Card
+from basra.gui.app import GuiApp, first_window_size
+from basra.gui.cards import CardRenderer
+from basra.gui.layout import Layout
+from basra.play.match import Stage
+from basra.play.settings import Settings
+from helpers import new_match, play_until
+
+SIZE: tuple[int, int] = (1600, 900)
+
+
+class FakeClock:
+    """A clock that only moves when a test says so."""
+
+    def __init__(self) -> None:
+        self.now: float = 0.0
+
+    def __call__(self) -> float:
+        """Read the time."""
+        return self.now
+
+    def wait(self, seconds: float = 10.0) -> None:
+        """Let time pass."""
+        self.now += seconds
+
+
+class RushingClock(FakeClock):
+    """A clock that jumps ten seconds every time it is read, so movements end at once."""
+
+    def __call__(self) -> float:
+        """Read the time, which has jumped ahead since the last reading."""
+        self.now += 10.0
+        return self.now
+
+
+def new_app(settings: Settings | None = None, clock: FakeClock | None = None) -> GuiApp:
+    """An app whose painters are ready for the design-sized window.
+
+    Unless a clock is given, every movement ends as soon as it starts, so a test can press
+    keys one after the other as a player who waits for each movement would.
+    """
+    app: GuiApp = GuiApp(lambda: new_match(26), settings, clock or RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    return app
+
+
+def press(app: GuiApp, key: int) -> None:
+    app.handle(pygame.event.Event(pygame.KEYDOWN, key=key))
+
+
+def click(app: GuiApp, point: tuple[int, int]) -> None:
+    app.handle(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=point))
+
+
+def point(app: GuiApp, at: tuple[int, int]) -> None:
+    app.handle(pygame.event.Event(pygame.MOUSEMOTION, pos=at, rel=(0, 0), buttons=(0, 0, 0)))
+
+
+def hand_card_centre(app: GuiApp, position: int) -> tuple[int, int]:
+    """Where a hand card is drawn now, with the current choice lifted."""
+    rects: list[pygame.Rect] = Layout(*SIZE).hand_rects(
+        len(app.match.view.hand), app.match.selected
+    )
+    return rects[position].center
+
+
+@pytest.mark.parametrize(
+    ("desktop", "expected"), [((1920, 1080), (1728, 972)), ((1366, 768), (1229, 691))]
+)
+def test_the_first_window_fills_most_of_the_desktop(
+    desktop: tuple[int, int], expected: tuple[int, int]
+) -> None:
+    assert first_window_size(desktop) == expected
+
+
+def test_space_lifts_the_cover() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    assert app.match.stage is Stage.TURN
+
+
+def test_a_number_key_chooses_and_enter_plays() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_2)
+    assert app.match.selected == 1
+    press(app, pygame.K_RETURN)
+    assert app.match.stage is Stage.COVER
+    assert app.match.last_move is not None
+
+
+def test_pointing_at_a_card_chooses_it_and_pointing_away_clears_it() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    point(app, hand_card_centre(app, 2))
+    assert app.match.selected == 2
+    point(app, (5, 5))
+    assert app.match.selected is None
+
+
+def test_a_card_stays_chosen_while_it_rises_under_the_pointer() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    resting: pygame.Rect = Layout(*SIZE).hand_rects(len(app.match.view.hand))[1]
+    point(app, (resting.centerx, resting.bottom - 3))  # the bottom edge, below the lifted card
+    assert app.match.selected == 1
+    point(app, (resting.centerx, resting.bottom - 4))
+    assert app.match.selected == 1
+
+
+def test_one_click_on_a_card_plays_it() -> None:
+    app: GuiApp = new_app()
+    click(app, (10, 10))  # any click lifts the cover
+    card = app.match.view.hand[2]
+    click(app, hand_card_centre(app, 2))
+    assert app.match.stage is Stage.COVER
+    assert app.match.last_turn is not None
+    assert app.match.last_turn.capture.card == card
+
+
+def test_clicking_beside_the_cards_plays_nothing() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    click(app, (5, 5))
+    assert app.match.stage is Stage.TURN
+
+
+def test_arrows_move_the_choice_around_the_hand() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_RIGHT)
+    assert app.match.selected == 0
+    press(app, pygame.K_LEFT)
+    assert app.match.selected == len(app.match.view.hand) - 1
+
+
+def test_escape_clears_the_choice() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_3)
+    press(app, pygame.K_ESCAPE)
+    assert app.match.selected is None
+
+
+def test_n_turns_the_card_names_on_and_off() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_n)
+    assert app.settings.card_names
+    press(app, pygame.K_n)
+    assert not app.settings.card_names
+
+
+def test_f11_switches_full_screen_before_and_after_the_window_opens() -> None:
+    app: GuiApp = GuiApp(lambda: new_match(26), Settings(full_screen=False), RushingClock())
+    press(app, pygame.K_F11)
+    assert app.settings.full_screen
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11))
+    pygame.event.post(pygame.event.Event(pygame.QUIT))
+    app.run()
+    assert not app.settings.full_screen
+
+
+def test_keys_that_choose_cards_do_nothing_on_the_cover() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_1)
+    assert app.match.stage is Stage.COVER
+    assert app.match.selected is None
+
+
+def test_after_the_winner_a_click_starts_a_new_game() -> None:
+    app: GuiApp = new_app()
+    play_until(app.match, Stage.GAME_OVER, random.Random(26))
+    finished = app.match
+    click(app, (10, 10))
+    assert app.match is not finished
+    assert app.match.stage is Stage.COVER
+
+
+def test_closing_the_window_stops_the_app() -> None:
+    app: GuiApp = new_app()
+    app.handle(pygame.event.Event(pygame.QUIT))
+    assert not app.running
+
+
+@pytest.mark.parametrize("stage", list(Stage))
+def test_every_stage_is_drawn_and_a_new_size_is_followed(stage: Stage) -> None:
+    app: GuiApp = new_app()
+    play_until(app.match, stage, random.Random(26))
+    for size in [(1366, 768), SIZE]:
+        surface: pygame.Surface = pygame.Surface(size)
+        surface.fill((255, 0, 255))
+        app.draw(surface)
+        assert surface.get_at((0, 0))[:3] != (255, 0, 255)
+
+
+@pytest.mark.parametrize("full_screen", [True, False])
+def test_run_opens_the_window_and_returns_when_it_is_closed(full_screen: bool) -> None:
+    app: GuiApp = GuiApp(lambda: new_match(26), Settings(full_screen=full_screen))
+    pygame.event.post(pygame.event.Event(pygame.QUIT))
+    app.run()
+    assert not app.running
+    assert pygame.display.get_surface() is not None
+
+
+def test_with_hints_off_pointing_still_chooses_but_shows_no_capture() -> None:
+    app: GuiApp = new_app(Settings(capture_hints=False))
+    press(app, pygame.K_SPACE)
+    point(app, hand_card_centre(app, 0))
+    assert app.match.selected == 0
+    app.draw(pygame.Surface(SIZE))  # draws the name only; the preview is off
+
+
+def stage(app: GuiApp) -> Stage:
+    """The match's stage, read fresh after the actions of a test."""
+    return app.match.stage
+
+
+def faces_drawn_while(monkeypatch: pytest.MonkeyPatch, app: GuiApp, clock: FakeClock) -> set[Card]:
+    """Draw the app for 1.5 s in steps of 0.1 s; return every card face drawn."""
+    seen: set[Card] = set()
+    real_face = CardRenderer.face
+
+    def recording(renderer: CardRenderer, card: Card) -> pygame.Surface:
+        seen.add(card)
+        return real_face(renderer, card)
+
+    monkeypatch.setattr(CardRenderer, "face", recording)
+    surface: pygame.Surface = pygame.Surface(SIZE)
+    for _ in range(15):
+        app.draw(surface)
+        clock.wait(0.1)
+    return seen
+
+
+def app_with_clock() -> tuple[GuiApp, FakeClock]:
+    clock: FakeClock = FakeClock()
+    return new_app(clock=clock), clock
+
+
+def test_after_a_card_is_played_the_hands_change_places(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    clock.wait()
+    leaving = set(app.match.view.hand)
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    assert app.match.stage is Stage.COVER
+    assert app.is_moving
+    arriving = set(app.match.view.hand)
+    seen: set[Card] = faces_drawn_while(monkeypatch, app, clock)  # the swap and after it
+    assert not app.is_moving
+    assert not seen & (leaving | arriving), "a hand was shown face up between turns"
+
+
+def test_a_click_skips_the_swap_and_a_second_click_turns_the_hand_over() -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    clock.wait()
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    click(app, (10, 10))
+    assert not app.is_moving
+    assert stage(app) is Stage.COVER
+    click(app, (10, 10))
+    assert stage(app) is Stage.TURN
+    assert app.is_moving  # the cards are turning over
+
+
+def test_cards_cannot_be_played_while_they_turn_over() -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    assert app.is_moving
+    click(app, hand_card_centre(app, 0))  # skips the flip, plays nothing
+    assert stage(app) is Stage.TURN
+    assert app.match.last_move is None
+    clock.wait()
+    click(app, hand_card_centre(app, 0))
+    assert stage(app) is Stage.COVER
+
+
+def test_the_turning_hand_ends_face_up() -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    for _ in range(8):
+        app.draw(pygame.Surface(SIZE))
+        clock.wait(0.1)
+    assert not app.is_moving

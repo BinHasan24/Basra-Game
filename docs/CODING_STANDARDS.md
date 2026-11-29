@@ -43,13 +43,13 @@ For the higher grades: design patterns, a thoughtful module architecture, comple
 | # | Phase | Done when | Target |
 |---|---|---|---|
 | 1 | Core game logic (MVP) | A full game to 101 points runs in code and tests, with no GUI: deal, captures, basra, end of hand, scoring | Nov 15 |
-| 2 | GUI and Player vs Player | Two people can play a full game in the GUI; hands are hidden between turns | Nov 21 |
-| 3 | Algorithmic bots | Player vs Computer with 3 difficulty levels; `PROMPTS.md` filled in | Nov 25 |
-| 4 | AI opponent | Player vs AI works; the player chooses between computer and AI | Nov 28 |
-| 5 | Durak bot and external bots | The Durak bot passes the course runner; Basra can load bots from other `.py` files | Dec 1 |
-| 6 | Polish | CI, test coverage, final docs, full review against this file | Dec 9 |
+| 2 | GUI and Player vs Player | Two people can play a full game in the GUI; hands are hidden between turns | Nov 27 |
+| 3 | Algorithmic bots | Player vs Computer with 3 difficulty levels; `PROMPTS.md` filled in | Nov 30 |
+| 4 | AI opponent | Player vs AI works; the player chooses between computer and AI | Dec 2 |
+| 5 | Durak bot and external bots | The Durak bot passes the course runner (Nov 29); Basra can load bots from other `.py` files (Dec 3) | Dec 3 |
+| 6 | Polish | Sound, tray designs, tutorial, final docs, full review against this file (CI runs from phase 2) | Dec 9 |
 
-**Current phase: 1.** (Updated when a phase is done.) Final submission: December 10.
+**Current phase: 2.** (Updated when a phase is done.) Final submission: December 10.
 
 ## Architecture
 
@@ -88,7 +88,8 @@ basra-game/
 
 ### `gui/`
 
-- The framework is chosen with the project owner at the start of phase 2.
+- The framework is **pygame-ce** (chosen at the start of phase 2; see `docs/DECISIONS.md`).
+  Never install `pygame` next to it: both use the import name `pygame`.
 - The GUI reads a `PlayerView` and calls the controller. No game rules in GUI code.
 
 ### Durak tournament bot (phase 5)
@@ -150,6 +151,8 @@ basra-game/
 
 ## Git
 
+- Each phase is built on its own branch (`phase-2-gui`, ...) and merged into `main` through a
+  pull request once CI passes (tried from phase 2; reviewed after the first merge).
 - One commit per logical change, with an imperative English message: `Add capture finder for number cards`. Never mix unrelated changes in one commit.
 - Commit messages contain no `Co-Authored-By` or other tool lines. How AI was used is documented in `PROMPTS.md` instead.
 - Never commit secrets or `.env` files, `__pycache__`, virtual environments, IDE settings or coverage output. Keep `.gitignore` up to date.

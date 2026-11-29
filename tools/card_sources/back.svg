@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 350">
+  <!-- Basra card back, drawn for this project: an eight-point-star (khatam) lattice in brass on deep red. -->
+  <defs>
+    <pattern id="lattice" width="26" height="26" patternUnits="userSpaceOnUse" x="13" y="13">
+      <rect width="26" height="26" fill="#8a1f25"/>
+      <g fill="none" stroke="#d8b06a" stroke-width="1.1" stroke-linejoin="round">
+        <rect x="7" y="7" width="12" height="12"/>
+        <rect x="7" y="7" width="12" height="12" transform="rotate(45 13 13)"/>
+        <path d="M0 0 L4.5 4.5 M26 0 L21.5 4.5 M0 26 L4.5 21.5 M26 26 L21.5 21.5"/>
+      </g>
+      <circle cx="13" cy="13" r="1.6" fill="#d8b06a"/>
+    </pattern>
+  </defs>
+  <rect x="0.75" y="0.75" width="248.5" height="348.5" rx="22.7" fill="#f8f1e1" stroke="#9a7b4c" stroke-width="1.5"/>
+  <rect x="13" y="13" width="224" height="324" rx="7" fill="url(#lattice)"/>
+  <rect x="19" y="19" width="212" height="312" rx="5" fill="none" stroke="#d8b06a" stroke-width="1.6"/>
+  <g transform="translate(125 175)">
+    <circle r="50" fill="#8a1f25" stroke="#d8b06a" stroke-width="2"/>
+    <circle r="44" fill="none" stroke="#d8b06a" stroke-width="0.9"/>
+    <g fill="#a32a30" stroke="#e3c17f" stroke-width="1.8" stroke-linejoin="round">
+      <rect x="-27" y="-27" width="54" height="54"/>
+      <rect x="-27" y="-27" width="54" height="54" transform="rotate(45)"/>
+    </g>
+    <g fill="none" stroke="#e3c17f" stroke-width="1.1">
+      <rect x="-15" y="-15" width="30" height="30"/>
+      <rect x="-15" y="-15" width="30" height="30" transform="rotate(45)"/>
+    </g>
+    <circle r="6" fill="#e3c17f"/>
+  </g>
+</svg>

@@ -103,3 +103,69 @@ Newest decisions are added at the end.
 - **Alternative:** import them from `conftest.py`.
 - **Why:** importing from `conftest.py` only works by accident of pytest's import mode.
   `pytest` now puts `tests/` on the path, so `from helpers import cards` always works.
+
+## Phase 2: GUI and Player vs Player
+
+### 13. pygame-ce for the graphical interface
+
+- **Chosen:** `pygame-ce` 2.5.8 or newer, used through `import pygame`.
+- **Alternatives:** tkinter, upstream `pygame`, PyQt, a web interface.
+- **Why:** it has ready-made wheels for Python 3.14 on Windows, macOS and Linux, and its
+  frame loop suits card animation. Upstream `pygame` has no 3.14 wheel and its source build
+  fails. Both packages use the import name `pygame`, so only `pygame-ce` may be installed.
+
+### 14. CI from phase 2, on three operating systems
+
+- **Chosen:** a GitHub Actions workflow (`.github/workflows/checks.yml`) that runs the four
+  checks on Windows, macOS and Linux with Python 3.14, on every pull request and every push
+  to `main`.
+- **Alternatives:** add CI in phase 6, or run it on Linux only.
+- **Why:** it is the only real proof that the game installs and passes its tests on
+  Windows and macOS with Python 3.14, and it guards every phase, not just the last one.
+
+### 15. The capture says how it splits into groups
+
+- **Chosen:** `Capture.groups` keeps the groups the search already finds, so the GUI can show
+  "8 takes 8, and 3 + 5" before a card is played.
+- **Alternative:** work the groups out again in the GUI.
+- **Why:** the GUI must hold no rules. No rule and no existing result changed: every earlier
+  test still passes, and a new test checks on 300 random tables that each group adds up to
+  the card's value and that the groups split the capture exactly.
+
+### 16. Card faces from Aguilar's deck, ivory and lightly aged
+
+- **Chosen:** Chris Aguilar's Vectorized Playing Cards (LGPL-3.0) with a warm ivory body,
+  corners at the game's radius and a light ageing of the paper only, rendered once to PNG by
+  `tools/render_cards.py`; the copper tray made 15 % darker. Chosen by the project owner on
+  24 Nov 2026 after samples in the game scene; it may change after the first play test.
+- **Alternatives:** cards drawn in code (rejected as not professional); four other free decks
+  scored by a rubric (Gate 1 report, section 12): Kennard's 1870 courts re-inked (CC0,
+  scored first by our room), Bellot's French pattern, a jumbo-index deck; a second research
+  chat also put Aguilar first.
+- **Why:** the most familiar and finest court drawings; ivory and the darker tray tie them to
+  the copper look; red against black stays at 3.12:1 after ageing and the cards stand out
+  from the tray at 4.36:1. PNGs keep the game free of an SVG library; the LGPL's conditions
+  are met as described in `docs/ASSETS.md`.
+
+### 17. A match controller between the engine and the window
+
+- **Chosen:** `play.match.Match`, a small controller without pygame. It adds what the engine
+  does not know: two people share one screen, so a cover hides every hand between turns, and
+  the scores wait after each hand. The window turns each event into one `Match` call and
+  draws the current `Stage`.
+- **Alternatives:** keep this flow inside the GUI class; or add it to `BasraGame`.
+- **Why:** in the GUI it could only be tested with a window; in the engine it would mix screen
+  matters into the rules. As its own class it is tested on its own (a soak of 1,000 games),
+  and the bots of phase 3 plug into the same place, as docs/CODING_STANDARDS.md asks.
+
+### 18. The hands change places between turns, instead of a covering panel
+
+- **Chosen:** the table stays in view between turns. The hand just played goes up to the
+  opponent's place and the next hand comes down, both face down, around the tray; the next
+  player then clicks to turn their cards over. Chosen by the project owner on 24 Nov 2026 from
+  three samples.
+- **Alternatives:** a full-screen panel (the first version, rejected as heavy); turning the
+  cards over in place without the swap; a carved mashrabiya screen sliding over the hand.
+- **Why:** the table is public, so hiding it was never needed; only the hands are private.
+  The swap shows plainly whose turn it is. A test draws the hand-over frame by frame and
+  checks that no face of either hand is ever drawn.
