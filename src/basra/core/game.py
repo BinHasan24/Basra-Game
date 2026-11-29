@@ -4,7 +4,7 @@ The engine has no user interface. A console, a GUI or a bot drives it by reading
 its state and calling ``play_card``, then ``start_next_hand`` when a hand is over.
 
 One **hand** is a full pass through the deck: 6 **rounds** of 4 cards per player.
-The game is a series of hands until a player reaches 101 points.
+The game is a series of hands until a player reaches the points to win (101 by default).
 """
 
 from __future__ import annotations
@@ -17,7 +17,13 @@ from enum import Enum, auto
 
 from basra.core.capture import Capture, find_capture
 from basra.core.cards import Card, Deck, cards_text
-from basra.core.constants import CARDS_PER_DEAL, PLAYER_COUNT, TABLE_CARDS_AT_DEAL, WINNING_SCORE
+from basra.core.constants import (
+    CARDS_PER_DEAL,
+    MAX_WINNING_SCORE,
+    PLAYER_COUNT,
+    TABLE_CARDS_AT_DEAL,
+    WINNING_SCORE,
+)
 from basra.core.player import Player
 from basra.core.scoring import HandResult, score_hand
 from basra.core.view import PlayerView
@@ -37,7 +43,7 @@ def other_seat(seat: int) -> int:
     return (seat + 1) % PLAYER_COUNT
 
 
-def find_winner(scores: Sequence[int]) -> int | None:
+def find_winner(scores: Sequence[int], winning_score: int = WINNING_SCORE) -> int | None:
     """Decide whether the game is over, from the scores after a hand.
 
     The first player to reach the winning score wins. If both reach it in the same
@@ -45,12 +51,13 @@ def find_winner(scores: Sequence[int]) -> int | None:
 
     Args:
         scores: Both players' game totals, in seat order.
+        winning_score: The points to win.
 
     Returns:
         The winning seat, or ``None`` if the game goes on.
     """
     first, second = scores
-    if max(first, second) < WINNING_SCORE or first == second:
+    if max(first, second) < winning_score or first == second:
         return None
     return 0 if first > second else 1
 
@@ -98,13 +105,17 @@ class TurnResult:
 
 
 class BasraGame:
-    """A two-player game of Basra to 101 points.
+    """A two-player game of Basra, to 101 points unless the players choose otherwise.
 
     Args:
         player_names: The names of the two players, in seat order.
         rng: Random generator for shuffling. Pass ``random.Random(seed)`` to make a
             game reproducible.
         first_dealer: The seat that deals the first hand. The other seat plays first.
+        winning_score: The points to win, from 1 to ``MAX_WINNING_SCORE``.
+
+    Raises:
+        ValueError: If there are not two names, or the dealer or points are out of range.
     """
 
     def __init__(
@@ -112,11 +123,15 @@ class BasraGame:
         player_names: Sequence[str] = ("Player 1", "Player 2"),
         rng: random.Random | None = None,
         first_dealer: int = 0,
+        winning_score: int = WINNING_SCORE,
     ) -> None:
         if len(player_names) != PLAYER_COUNT:
             raise ValueError("Basra is played by exactly two players")
         if first_dealer not in range(PLAYER_COUNT):
             raise ValueError("first_dealer must be 0 or 1")
+        if not 1 <= winning_score <= MAX_WINNING_SCORE:
+            raise ValueError(f"winning_score must be from 1 to {MAX_WINNING_SCORE}")
+        self._winning_score: int = winning_score
         self._players: tuple[Player, ...] = tuple(Player(name) for name in player_names)
         self._rng: random.Random = rng if rng is not None else random.Random()
         self._dealer: int = first_dealer
@@ -178,6 +193,11 @@ class BasraGame:
     def last_capturer(self) -> int | None:
         """The seat that made the last capture in this hand, or ``None``."""
         return self._last_capturer
+
+    @property
+    def winning_score(self) -> int:
+        """The points to win this game."""
+        return self._winning_score
 
     @property
     def phase(self) -> Phase:
@@ -396,7 +416,7 @@ class BasraGame:
 
     def _check_winner(self) -> None:
         """End the game if a player has won."""
-        self._winner = find_winner(self.scores)
+        self._winner = find_winner(self.scores, self._winning_score)
         if self._winner is None:
             return
         self._phase = Phase.GAME_OVER

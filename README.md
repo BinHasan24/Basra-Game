@@ -72,8 +72,9 @@ who made the last capture. This is not a basra.
 If both players have 26 cards, nobody gets the 30 points. They carry over, so the most cards
 in the next hand are worth 60.
 
-The first player to reach **101 points** wins. If both reach it in the same hand, the higher score wins.
-If the scores are equal, another hand is played.
+The first player to reach the **points to win** (101 unless the players choose otherwise) wins.
+If both reach it in the same hand, the higher score wins. If the scores are equal, another hand
+is played.
 
 ### Rule choices in this version
 
@@ -91,15 +92,20 @@ Basra has many local variants. This game makes these choices:
   captures everything, but it is not a basra.
 - If the cards are tied 26–26 again, the carried points keep growing: the most cards in the
   hand after two ties are worth 90, after three ties 120, and so on.
-- One game to 101 points. The best-of-five match from the full rules is not included.
+- One game, to **101 points** by default. Before the game the players may agree on other points
+  to win: 51, 151, 201 or any number from 1 to 1,000. The best-of-five match from the full rules
+  is not included.
 
 ## Game modes
 
 The game is built in phases (see [docs/PROGRESS.md](docs/PROGRESS.md) for what works today):
 
 - Player vs Player on one computer. Your cards are hidden while the other player moves.
-- Player vs Computer, with three difficulty levels (phase 3).
+- Player vs Computer, at three levels: Easy, Medium and Hard.
 - Player vs AI: the opponent asks a language model which card to play (phase 4).
+
+Choose on the start screen: each player's name, Person or Computer (and its level), the points
+to win, and the settings.
 
 ## How to run
 
@@ -113,11 +119,12 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 ```
 
-`python -m basra` opens the game window for two players on one computer:
+`python -m basra` opens the game window on its start screen. The options fill it in:
 
 ```bash
 python -m basra
 python -m basra --names Ali Sara --seed 42   # player names and repeatable deals
+python -m basra --points 51                  # a shorter game
 python -m basra --no-hints                   # harder: pointing shows only the card's name
 python -m basra --card-names                 # English names under all your cards
 python -m basra --windowed                   # start in a window instead of full screen
@@ -127,6 +134,8 @@ python -m basra --log INFO                   # also show the game log
 
 How to play in the window:
 
+- On the start screen, type the names (Tab moves between them), choose Person or Computer,
+  and press Enter or click "Start game". After the winner you come back to it.
 - Between turns the hands change places face down. Pass the computer; the next player clicks
   their cards (or presses Space) to turn them over.
 - Point at a card: it rises, shows its name, and shows what it would take, each group of the

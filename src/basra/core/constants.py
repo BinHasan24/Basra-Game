@@ -17,7 +17,10 @@ ROUNDS_PER_HAND: int = 6
 """Deals per hand: (52 - 4 table cards) / (2 players x 4 cards) = 6."""
 
 WINNING_SCORE: int = 101
-"""The first player to reach this score wins the game."""
+"""The points to win unless the players choose others."""
+
+MAX_WINNING_SCORE: int = 1000
+"""The largest points to win the players may choose."""
 
 BASRA_POINTS: int = 10
 """Points for each basra (a capture that clears the table)."""

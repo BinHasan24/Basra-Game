@@ -31,6 +31,8 @@ TEXT: Color = (240, 220, 190)
 TEXT_QUIET: Color = (170, 140, 110)
 PANEL: Color = (32, 22, 16)
 PANEL_EDGE: Color = (120, 80, 50)
+FIELD: Color = (46, 33, 25)
+"""Text boxes, chips and switches that are not chosen."""
 
 # --- Cards ------------------------------------------------------------------
 
@@ -127,6 +129,39 @@ SCREEN_NUMBER_COLUMN: int = 110
 """Width of each number column in the hand-score table."""
 SHADE_ALPHA: int = 165
 """How strongly the tray is darkened behind these screens (0-255)."""
+
+# --- The start screen --------------------------------------------------------
+
+MENU_SHADE_ALPHA: int = 185
+"""How strongly the tray is darkened behind the start screen (0-255)."""
+MENU_TITLE_TOP: int = 32
+MENU_SEAT_BOXES: tuple[tuple[int, int, int, int], tuple[int, int, int, int]] = (
+    (150, 140, 630, 330),
+    (820, 140, 630, 330),
+)
+"""The two seats' panels: left, top, width, height."""
+MENU_GAME_BOX: tuple[int, int, int, int] = (150, 500, 1300, 250)
+"""The panel with the points to win and the settings."""
+MENU_START: tuple[int, int, int, int] = (1110, 790, 340, 70)
+MENU_PADDING: int = 28
+MENU_LABEL_TOP: int = 22
+"""Distances below are from the top of their panel."""
+MENU_NAME_TOP: int = 56
+MENU_FIELD_HEIGHT: int = 52
+MENU_FIELD_RADIUS: int = 8
+MENU_KIND_TOP: int = 130
+MENU_LEVEL_TOP: int = 194
+MENU_NOTE_TOP: int = 254
+MENU_CHIP_HEIGHT: int = 46
+MENU_CHIP_PADDING: int = 26
+MENU_CHIP_GAP: int = 10
+MENU_CHIPS_TOP: int = 68
+MENU_POINTS_NOTE_TOP: int = 130
+MENU_TOGGLES_LEFT: int = 700
+MENU_TOGGLES_TOP: int = 28
+MENU_TOGGLE_STEP: int = 70
+MENU_TOGGLE_WIDTH: int = 64
+MENU_TOGGLE_HEIGHT: int = 34
 
 # --- Type scale (design units) ----------------------------------------------
 

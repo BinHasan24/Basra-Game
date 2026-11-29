@@ -9,8 +9,9 @@ import pygame
 import pytest
 
 from basra import __main__ as entry
-from basra.play.match import Match, Stage
+from basra.play.match import Match
 from basra.play.settings import Settings
+from basra.play.setup import GameSetup
 
 
 class FakeApp:
@@ -18,9 +19,9 @@ class FakeApp:
 
     made: ClassVar[list[FakeApp]] = []
 
-    def __init__(self, new_match: Callable[[], Match], settings: Settings) -> None:
-        self.match: Match = new_match()
-        self.settings: Settings = settings
+    def __init__(self, make_match: Callable[[GameSetup], Match], setup: GameSetup) -> None:
+        self.setup: GameSetup = setup
+        self.match: Match = make_match(setup)
         self.ran: bool = False
         FakeApp.made.append(self)
 
@@ -43,9 +44,9 @@ def test_the_window_opens_by_default_with_the_names_given(
     run_main(monkeypatch, "--names", "Ali", "Sara", "--card-names")
     app: FakeApp = FakeApp.made[-1]
     assert app.ran
-    assert app.settings == Settings(card_names=True)
+    assert app.setup.settings == Settings(card_names=True)
     assert app.match.names == ("Ali", "Sara")
-    assert app.match.stage is Stage.COVER
+    assert app.match.is_bot(1)  # the start screen opens with the medium computer
 
 
 def test_console_plays_in_the_terminal_and_stops_cleanly_at_the_end_of_input(
@@ -63,5 +64,7 @@ def test_console_plays_in_the_terminal_and_stops_cleanly_at_the_end_of_input(
 
 def test_the_hard_and_windowed_options_reach_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     FakeApp.made.clear()
-    run_main(monkeypatch, "--no-hints", "--windowed")
-    assert FakeApp.made[-1].settings == Settings(capture_hints=False, full_screen=False)
+    run_main(monkeypatch, "--no-hints", "--windowed", "--points", "51")
+    setup: GameSetup = FakeApp.made[-1].setup
+    assert setup.settings == Settings(capture_hints=False, full_screen=False)
+    assert setup.winning_score == 51

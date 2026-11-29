@@ -1,6 +1,7 @@
-"""Entry point: ``python -m basra`` opens the game window for two players.
+"""Entry point: ``python -m basra`` opens the game window on its start screen.
 
-``--console`` plays in the terminal instead, the developer tool from phase 1.
+The options fill in the start screen. ``--console`` plays in the terminal instead, the
+developer tool from phase 1.
 """
 
 from __future__ import annotations
@@ -8,14 +9,16 @@ from __future__ import annotations
 import argparse
 import logging
 import random
+from dataclasses import replace
 
 import pygame
 
 from basra.console import ConsoleApp
+from basra.core.constants import WINNING_SCORE
 from basra.core.game import BasraGame
 from basra.gui.app import GuiApp
-from basra.play.match import Match
 from basra.play.settings import Settings
+from basra.play.setup import GameSetup
 
 # Ctrl+C or the end of the input stops the game without a traceback.
 STOP_EXCEPTIONS: tuple[type[BaseException], ...] = (KeyboardInterrupt, EOFError)
@@ -30,7 +33,10 @@ def parse_arguments() -> argparse.Namespace:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         description="Play Basra: two players on one computer."
     )
-    parser.add_argument("--names", nargs=2, default=["Player 1", "Player 2"], metavar="NAME")
+    parser.add_argument("--names", nargs=2, default=None, metavar="NAME", help="both names")
+    parser.add_argument(
+        "--points", type=int, default=WINNING_SCORE, help="points to win (default 101)"
+    )
     parser.add_argument("--seed", type=int, default=None, help="seed for reproducible deals")
     parser.add_argument("--console", action="store_true", help="play in the terminal instead")
     parser.add_argument(
@@ -48,6 +54,27 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def setup_from(args: argparse.Namespace) -> GameSetup:
+    """Fill in the start screen from the command line.
+
+    Args:
+        args: The parsed options.
+
+    Returns:
+        The choices the start screen opens with.
+    """
+    setup: GameSetup = GameSetup().with_winning_score(args.points)
+    if args.names:
+        for seat, name in enumerate(args.names):
+            setup = setup.with_seat(seat, replace(setup.seats[seat], name=name))
+    settings: Settings = Settings(
+        capture_hints=not args.no_hints,
+        card_names=args.card_names,
+        full_screen=not args.windowed,
+    )
+    return replace(setup, settings=settings)
+
+
 def main() -> None:
     """Parse the command line and start the game."""
     args: argparse.Namespace = parse_arguments()
@@ -56,18 +83,15 @@ def main() -> None:
     # reproducible too, and still different from the one before.
     rng: random.Random = random.Random(args.seed)
     if args.console:
+        names: list[str] = args.names or ["Player 1", "Player 2"]
+        game: BasraGame = BasraGame(names, rng=rng, winning_score=args.points)
         try:
-            ConsoleApp(BasraGame(args.names, rng=rng), read=input, write=print).run()
+            ConsoleApp(game, read=input, write=print).run()
         except STOP_EXCEPTIONS:
             print("\nGame stopped.")
         return
     try:
-        settings: Settings = Settings(
-            capture_hints=not args.no_hints,
-            card_names=args.card_names,
-            full_screen=not args.windowed,
-        )
-        GuiApp(lambda: Match(BasraGame(args.names, rng=rng)), settings).run()
+        GuiApp(lambda chosen: chosen.make_match(rng), setup_from(args)).run()
     except KeyboardInterrupt:
         print("\nGame stopped.")
     finally:

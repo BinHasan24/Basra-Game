@@ -169,3 +169,33 @@ Newest decisions are added at the end.
 - **Why:** the table is public, so hiding it was never needed; only the hands are private.
   The swap shows plainly whose turn it is. A test draws the hand-over frame by frame and
   checks that no face of either hand is ever drawn.
+
+### 19. The players may choose the points to win
+
+- **Chosen:** `BasraGame(winning_score=...)`, from 1 to 1,000, default 101; the README's
+  "Rule choices in this version" now says so. Approved by the project owner on 24 Nov 2026.
+- **Alternatives:** keep 101 fixed; offer only 51, 101 and 151.
+- **Why:** players agree on a shorter or longer game before starting, as at a real table. The
+  rule is one number passed to `find_winner`; every other rule is unchanged, and the old tests
+  still pass with the default.
+
+## Phase 3: computer players
+
+### 20. One class per bot, made by one factory
+
+- **Chosen:** `BasraBot` with `EasyBot`, `MediumBot` and `HardBot` (Strategy pattern), and
+  `make_bot(level, rng)` (Factory) as the only place that maps a level to a class. Shared
+  judgement (a card's gain, a basra left behind, the expected reply) lives in `judgement.py`.
+- **Alternatives:** one bot class with a difficulty number and `if` branches inside.
+- **Why:** each level can be read, tested and explained on its own, and a new one is one class
+  plus one line in the factory. The levels are checked by play, not by assumption: Medium
+  beat Easy in 80 % of 200 games and Hard beat Medium in 70 %.
+
+### 21. Bots hear what both players see, through two hooks
+
+- **Chosen:** `observe_turn(seat, capture)` and `observe_new_hand()`, called by `Match` for every
+  card played and every new hand; the default does nothing. Only `HardBot` uses them.
+- **Alternative:** give bots the game's history, or let them diff successive views.
+- **Why:** a card that captures never lands on the table, so a bot cannot see it in later
+  views; but both players saw it played. The hooks pass only that public information, and the
+  bot still never sees the opponent's hand.

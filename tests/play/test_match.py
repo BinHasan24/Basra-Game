@@ -6,11 +6,16 @@ import random
 
 import pytest
 
+from basra.bots.base import BasraBot
+from basra.bots.factory import Level, make_bot
+from basra.core.capture import Capture
+from basra.core.cards import Card, full_deck
 from basra.core.constants import CARDS_PER_DEAL, ROUNDS_PER_HAND
-from basra.core.game import TurnResult
+from basra.core.game import BasraGame, TurnResult
 from basra.core.scoring import HandResult
+from basra.core.view import PlayerView
 from basra.play.match import Match, Stage
-from helpers import new_match
+from helpers import new_match, play_until
 
 DECK_SIZE: int = 52
 TURNS_PER_HAND: int = 2 * CARDS_PER_DEAL * ROUNDS_PER_HAND
@@ -161,3 +166,118 @@ def test_a_thousand_random_games_all_end_with_every_card_accounted_for() -> None
         match: Match = new_match(seed)
         play_game(match, random.Random(seed))
         assert match.winner_name is not None, seed
+
+
+class RecordingBot(BasraBot):
+    """Plays its first card and remembers what it was told."""
+
+    def __init__(self) -> None:
+        self.turns_seen: int = 0
+        self.new_hands: int = 0
+
+    def get_name(self) -> str:
+        """Return a name for the logs."""
+        return "Recorder"
+
+    def choose_card(self, view: PlayerView) -> Card:
+        """Play the first card."""
+        return view.hand[0]
+
+    def observe_turn(self, seat: int, capture: Capture) -> None:
+        """Count the turns."""
+        self.turns_seen += 1
+
+    def observe_new_hand(self) -> None:
+        """Count the hands."""
+        self.new_hands += 1
+
+
+class BrokenBot(RecordingBot):
+    """Fails in one of two ways."""
+
+    def __init__(self, raises: bool) -> None:
+        super().__init__()
+        self.raises: bool = raises
+
+    def choose_card(self, view: PlayerView) -> Card:
+        """Raise an error, or answer with a card it does not hold."""
+        if self.raises:
+            raise RuntimeError("broken")
+        return next(card for card in full_deck() if card not in view.hand)
+
+
+def person_against(bot: BasraBot, bot_seat: int = 1, seed: int = 1) -> Match:
+    bots: list[BasraBot | None] = [None, None]
+    bots[bot_seat] = bot
+    return Match(BasraGame(("Hussein", "Computer"), rng=random.Random(seed)), bots)
+
+
+def stage_of(match: Match) -> Stage:
+    """The stage, read fresh after an action."""
+    return match.stage
+
+
+def test_against_a_bot_there_is_no_cover_and_the_turns_alternate() -> None:
+    match: Match = person_against(RecordingBot(), bot_seat=0)  # seat 1 plays first
+    assert stage_of(match) is Stage.TURN
+    match.select(0)
+    match.play_selected()
+    assert stage_of(match) is Stage.BOT_TURN
+    assert match.play_bot_turn() is not None
+    assert stage_of(match) is Stage.TURN
+
+
+def test_the_screen_always_shows_the_persons_hand() -> None:
+    match: Match = person_against(RecordingBot(), bot_seat=1)
+    assert match.screen_seat == 0
+    assert match.screen_view.seat == 0
+    assert match.is_bot(1)
+    assert not match.is_bot(0)
+
+
+def test_a_bot_turn_cannot_be_forced_on_a_person() -> None:
+    match: Match = person_against(RecordingBot(), bot_seat=0)
+    assert match.play_bot_turn() is None
+
+
+def test_bots_hear_every_turn_and_every_new_hand() -> None:
+    bot: RecordingBot = RecordingBot()
+    match: Match = person_against(bot)
+    play_until(match, Stage.HAND_OVER, random.Random(2))
+    assert bot.turns_seen == TURNS_PER_HAND
+    match.confirm()
+    assert bot.new_hands == 1
+
+
+@pytest.mark.parametrize("raises", [True, False])
+def test_a_broken_bot_plays_its_first_card_and_the_game_goes_on(
+    raises: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    match: Match = person_against(BrokenBot(raises), bot_seat=0)
+    match.select(0)
+    match.play_selected()
+    first: Card = match.view.hand[0]
+    result: TurnResult | None = match.play_bot_turn()
+    assert result is not None
+    assert result.capture.card == first
+    assert "plays its first card" in caplog.text
+
+
+def test_two_bots_play_a_whole_game_through_the_match() -> None:
+    rng: random.Random = random.Random(9)
+    bots: list[BasraBot | None] = [make_bot(Level.HARD, rng), make_bot(Level.EASY, rng)]
+    match: Match = Match(BasraGame(("Hard", "Easy"), rng=random.Random(9)), bots)
+    assert match.screen_seat == 0
+    for _ in range(5000):
+        if match.stage is Stage.GAME_OVER:
+            break
+        if match.stage is Stage.BOT_TURN:
+            match.play_bot_turn()
+        else:
+            match.confirm()
+    assert match.winner_name in ("Hard", "Easy")
+
+
+def test_a_match_needs_one_entry_per_seat() -> None:
+    with pytest.raises(ValueError, match="each of the two seats"):
+        Match(BasraGame(), [None])
