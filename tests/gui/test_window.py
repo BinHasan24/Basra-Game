@@ -16,10 +16,13 @@ from basra.core.game import BasraGame
 from basra.core.view import PlayerView
 from basra.gui import app as window
 from basra.gui import theme
-from basra.gui.app import GuiApp, first_window_size
+from basra.gui.app import BOT_THINK_SECONDS, GuiApp, first_window_size
+from basra.gui.assets import Fonts
 from basra.gui.cards import CardRenderer
+from basra.gui.controls import ControlsPainter
 from basra.gui.layout import Layout
 from basra.play.match import Match, Stage
+from basra.play.panels import Command, Panel, commands_for
 from basra.play.settings import Settings
 from basra.play.setup import GameSetup
 from helpers import new_match, play_until
@@ -467,3 +470,156 @@ def test_the_window_keeps_drawing_and_listening_while_a_slow_bot_answers(
     monkeypatch.setattr(window, "BOT_ANSWER_WAIT", LONG_WAIT)
     app.update()
     assert stage(app) is Stage.TURN
+
+
+# --- Panels over the game -----------------------------------------------------
+
+
+def button(app: GuiApp, command: Command) -> tuple[int, int]:
+    """The centre of a button on the screen now."""
+    layout: Layout = Layout(*SIZE)
+    painter: ControlsPainter = ControlsPainter(layout, Fonts.for_layout(layout))
+    return painter.buttons(app.panel, app.in_menu)[command].center
+
+
+def test_p_and_the_pause_button_both_pause_and_escape_resumes() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    assert app.panel is Panel.PAUSED
+    press(app, pygame.K_ESCAPE)
+    assert app.panel is None
+    click(app, button(app, Command.PAUSE))
+    assert app.panel is Panel.PAUSED
+    click(app, button(app, Command.RESUME))
+    assert app.panel is None
+
+
+def test_while_paused_the_table_takes_no_clicks_or_keys() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_p)
+    click(app, hand_card_centre(app, 0))
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    point(app, hand_card_centre(app, 1))
+    assert app.match.last_move is None
+    assert app.match.selected is None
+    assert app.panel is Panel.PAUSED
+
+
+@pytest.mark.usefixtures("patient_window")
+def test_the_computer_waits_while_the_game_is_paused() -> None:
+    clock: FakeClock = FakeClock()
+    app: GuiApp = bot_app(clock, bot_seat=1)
+    app.update()
+    press(app, pygame.K_p)
+    clock.wait(60)
+    app.update()
+    assert stage(app) is Stage.BOT_TURN
+    press(app, pygame.K_ESCAPE)
+    app.update()
+    assert stage(app) is Stage.BOT_TURN  # its thinking time stood still during the pause
+    clock.wait(BOT_THINK_SECONDS + 0.1)
+    app.update()
+    assert stage(app) is Stage.TURN
+
+
+def test_a_movement_stands_still_while_paused() -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    assert app.is_moving
+    press(app, pygame.K_p)
+    clock.wait()
+    assert app.is_moving
+    press(app, pygame.K_ESCAPE)
+    clock.wait()
+    assert not app.is_moving
+
+
+def test_restart_asks_first_and_back_returns_to_the_pause_panel() -> None:
+    app: GuiApp = new_app()
+    old: Match = app.match
+    press(app, pygame.K_p)
+    click(app, button(app, Command.RESTART))
+    assert app.panel is Panel.RESTART
+    click(app, button(app, Command.BACK))
+    assert app.panel is Panel.PAUSED
+    assert app.match is old
+    click(app, button(app, Command.RESTART))
+    click(app, button(app, Command.RESTART_NOW))
+    assert app.panel is None
+    assert app.match is not old
+
+
+def test_main_menu_asks_first_then_leaves_the_match() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.MAIN_MENU))
+    assert app.panel is Panel.LEAVE
+    click(app, button(app, Command.LEAVE_NOW))
+    assert app.in_menu
+    assert app.panel is None
+
+
+def test_the_rules_open_from_the_start_screen_and_from_the_pause_panel() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.RULES))
+    assert app.panel is Panel.RULES
+    app.draw(pygame.Surface(SIZE))
+    press(app, pygame.K_ESCAPE)
+    assert app.panel is None
+    assert app.in_menu
+    app.start_game()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.RULES))
+    click(app, button(app, Command.BACK))
+    assert app.panel is Panel.PAUSED
+
+
+def test_quit_closes_the_window_from_the_start_screen_and_from_a_match() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.QUIT))
+    assert not app.running
+    playing: GuiApp = new_app()
+    press(playing, pygame.K_p)
+    click(playing, button(playing, Command.QUIT))
+    assert not playing.running
+
+
+def test_p_on_the_start_screen_does_not_pause() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    press(app, pygame.K_p)
+    assert app.panel is None
+
+
+def test_a_bot_that_answers_during_the_pause_never_plays_into_the_restarted_match() -> None:
+    clock: FakeClock = FakeClock()
+    bot: WaitingBot = WaitingBot()
+    app: GuiApp = bot_app(clock, bot_seat=1, bot=bot)
+    app.update()  # the bot starts choosing on its worker thread
+    press(app, pygame.K_p)
+    bot.may_answer.set()  # it answers while the game is paused
+    clock.wait()
+    app.update()
+    assert app.match.last_move is None
+    old: Match = app.match
+    click(app, button(app, Command.RESTART))
+    click(app, button(app, Command.RESTART_NOW))
+    assert app.match is not old
+    app.update()
+    assert app.match.last_move is None
+
+
+def test_every_panel_is_drawn_over_the_game() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    for command in (Command.RESTART, Command.BACK, Command.MAIN_MENU, Command.BACK, Command.RULES):
+        click(app, button(app, command))
+        surface: pygame.Surface = pygame.Surface(SIZE)
+        app.draw(surface)
+        first: Command = commands_for(app.panel, in_menu=False)[0]
+        x, y = button(app, first)
+        assert surface.get_at((x, y - 20))[:3] == theme.FIELD  # above the label

@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 from basra.core.capture import Capture
 from basra.core.cards import Card, Rank
+from basra.core.constants import BASRA_POINTS, WINNING_SCORE
 from basra.core.scoring import HandScore
 
 _RANK_NAMES: dict[Rank, str] = {
@@ -194,3 +195,18 @@ def carried_bonus_line(points: int) -> str:
 def winner_line(player_name: str) -> str:
     """Return the heading of the last screen, e.g. ``"Hussein wins!"``."""
     return f"{player_name} wins!"
+
+
+QUICK_RULES: tuple[str, ...] = (
+    "Choose one card. Point at it to preview the capture, then click to play.",
+    "Number cards take matching ranks and groups adding up to their value.",
+    "Queens and kings take their own rank. Jacks and the seven of diamonds sweep.",
+    f"Clear the table for a {BASRA_POINTS}-point basra. A jack never earns this bonus.",
+    "The seven of diamonds earns it only on number cards totalling at most ten.",
+    f"After six deals the piles are scored. The target is {WINNING_SCORE} unless you change it.",
+    "F11 switches full screen. P pauses a match. N toggles English card names.",
+)
+"""The "How to play" panel, one line each; README.md has the full rules. The tests check that
+the numbers written here agree with ``core.constants``."""
+DISCARD_NOTE: str = "Current match progress will be discarded."
+"""Under the questions before restarting or leaving a match."""

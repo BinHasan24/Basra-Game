@@ -163,6 +163,38 @@ MENU_TOGGLE_STEP: int = 70
 MENU_TOGGLE_WIDTH: int = 64
 MENU_TOGGLE_HEIGHT: int = 34
 
+# --- Panels over the game and their buttons ----------------------------------
+
+CONTROL_PANEL: tuple[int, int, int, int] = (120, 100, 1360, 660)
+"""The panel that covers the game while it is paused: left, top, width, height."""
+CONTROL_PANEL_RADIUS: int = 16
+CONTROL_EDGE: int = 2
+"""Width of the edge around the panel and its buttons."""
+CONTROL_TEXT_LEFT: int = 170
+CONTROL_TITLE_TOP: int = 144
+CONTROL_LINES_TOP: int = 240
+CONTROL_LINE_STEP: int = 51
+CONTROL_TEXT_WIDTH: int = 1240
+"""A longer line is shrunk to this width rather than cut."""
+CONTROL_BUTTON_RADIUS: int = 8
+PAUSE_BUTTON: tuple[int, int, int, int] = (36, 425, 142, 48)
+"""The Pause button on the left of the table during a match."""
+MENU_BUTTONS_LEFT: int = 150
+MENU_BUTTONS_TOP: int = 805
+MENU_BUTTON_STEP: int = 205
+MENU_BUTTON_SIZE: tuple[int, int] = (190, 50)
+"""The buttons along the bottom of the start screen, left to right."""
+PAUSED_BUTTONS_LEFT: int = 610
+PAUSED_BUTTONS_TOP: int = 245
+PAUSED_BUTTON_STEP: int = 70
+PAUSED_BUTTON_SIZE: tuple[int, int] = (380, 53)
+"""The pause panel's buttons, one under another."""
+PANEL_BUTTONS_CENTRE: int = 800
+PANEL_BUTTONS_TOP: int = 640
+PANEL_BUTTON_STEP: int = 230
+PANEL_BUTTON_SIZE: tuple[int, int] = (210, 55)
+"""The other panels' buttons, in a row centred under the text."""
+
 # --- Type scale (design units) ----------------------------------------------
 
 TITLE_SIZE: int = 50
