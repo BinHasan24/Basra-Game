@@ -13,6 +13,7 @@ import pytest
 
 from basra.bots.base import BasraBot
 from basra.bots.medium import MediumBot
+from basra.core.capture import find_capture
 from basra.core.cards import Card
 from basra.core.game import BasraGame
 from basra.core.view import PlayerView
@@ -23,7 +24,9 @@ from basra.gui.assets import Fonts
 from basra.gui.audio import CardSounds, Sound, sound_for
 from basra.gui.cards import CardRenderer
 from basra.gui.controls import ControlsPainter
+from basra.gui.effects import FLIGHT_SECONDS
 from basra.gui.layout import Layout
+from basra.gui.table_painter import TablePainter, TableState
 from basra.play.history import HISTORY_PAGE_SIZE, MatchHistory, MatchRecord
 from basra.play.match import Match, Stage
 from basra.play.messages import EMPTY_HISTORY
@@ -322,6 +325,9 @@ def test_after_a_card_is_played_the_hands_change_places(monkeypatch: pytest.Monk
     arriving = set(app.match.view.hand)
     seen: set[Card] = faces_drawn_while(monkeypatch, app, clock)  # the swap and after it
     assert not app.is_moving
+    played = app.match.last_turn
+    assert played is not None
+    leaving.remove(played.capture.card)  # played, so public: it flies face up to the table
     assert not seen & (leaving | arriving), "a hand was shown face up between turns"
 
 
@@ -815,3 +821,50 @@ def test_a_scorebook_that_cannot_be_read_says_so_on_the_panel(tmp_path: Path) ->
     app.draw(pygame.Surface(SIZE))
     click(app, button(app, Command.HISTORY))
     assert app.panel_lines[0].startswith("Cannot open scorebook:")
+
+
+def tables_drawn(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Card, ...]]:
+    """Record the table cards of every playing screen drawn from now on."""
+    tables: list[tuple[Card, ...]] = []
+    real_draw = TablePainter.draw
+
+    def recording(painter: TablePainter, surface: pygame.Surface, state: TableState) -> None:
+        tables.append(state.view.table_cards)
+        real_draw(painter, surface, state)
+
+    monkeypatch.setattr(TablePainter, "draw", recording)
+    return tables
+
+
+def test_while_a_played_card_flies_the_table_waits_for_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    clock.wait()
+    table: tuple[Card, ...] = app.match.view.table_cards
+    position: int = next(
+        index
+        for index, card in enumerate(app.match.view.hand)
+        if len(find_capture(card, table).captured) < len(table)  # something stays on the table
+    )
+    press(app, pygame.K_1 + position)
+    press(app, pygame.K_RETURN)
+    tables: list[tuple[Card, ...]] = tables_drawn(monkeypatch)
+    app.draw(pygame.Surface(SIZE))
+    assert tables[-1] == ()  # the effect draws the table as it was, under the flying card
+    press(app, pygame.K_p)
+    clock.wait()  # paused: the card is still in the air
+    press(app, pygame.K_ESCAPE)
+    app.draw(pygame.Surface(SIZE))
+    assert tables[-1] == ()
+    clock.wait(FLIGHT_SECONDS)
+    app.draw(pygame.Surface(SIZE))
+    assert tables[-1] == app.match.view.table_cards != ()
+
+
+def test_leaving_a_match_stops_its_moving_cards() -> None:
+    app, _ = app_with_clock()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.MAIN_MENU))
+    click(app, button(app, Command.LEAVE_NOW))
+    app.draw(pygame.Surface(SIZE))
+    assert app.in_menu

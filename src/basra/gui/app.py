@@ -13,6 +13,7 @@ and the game clock (``play.clock``) stands still, so a bot's thinking time and e
 movement wait for it.
 
 A match is saved to the scorebook (``play.history``) once, as soon as its winner is known.
+Each deal and each played card moves across the table (``gui.effects``).
 """
 
 from __future__ import annotations
@@ -32,10 +33,12 @@ import pygame
 from basra.core.cards import Card
 from basra.core.constants import CARDS_PER_DEAL
 from basra.core.game import TurnResult
+from basra.core.view import PlayerView
 from basra.gui import theme
 from basra.gui.assets import Fonts
 from basra.gui.audio import CardSounds, Sound, sound_for
 from basra.gui.controls import ControlsPainter
+from basra.gui.effects import PlayedCard, TableEffect
 from basra.gui.handover import HandoverPainter, flip_duration, swap_duration
 from basra.gui.layout import Layout, Point, card_index_at
 from basra.gui.menu import StartScreen
@@ -195,6 +198,8 @@ class GuiApp:
         self._motion: _Motion | None = None
         self._bot_turn: _BotTurn | None = None
         """While a bot is choosing: its thinking time and its worker thread."""
+        self._effect: TableEffect | None = None
+        """Cards moving on the table, or ``None``."""
 
     @property
     def match(self) -> Match:
@@ -244,6 +249,7 @@ class GuiApp:
         self._is_saved = False
         self._motion = None
         self._bot_turn = None
+        self._effect = TableEffect(self._clock.now())
         self._sound(Sound.DEAL)
         logger.info("New game: %s", " against ".join(self.match.names))
 
@@ -303,7 +309,8 @@ class GuiApp:
         card: Card | None = self._bot_turn.thinking.result(BOT_ANSWER_WAIT)
         if card is not None:
             self._bot_turn = None
-            self._after_play(match.play_bot_card(card))
+            before: PlayerView = match.view
+            self._after_play(match.play_bot_card(card), before)
 
     def handle(self, event: pygame.event.Event) -> None:
         """React to one window event.
@@ -340,6 +347,21 @@ class GuiApp:
         painters.controls.draw(surface, self._panel, self.in_menu, self.panel_lines)
 
     def _draw_match(self, surface: pygame.Surface, painters: _Painters) -> None:
+        """Draw the match's current stage, and any cards moving over it.
+
+        While a played card flies, the table under it is drawn by the effect, as it was
+        before the play, so the card does not appear in its new place before it lands.
+        """
+        effect: TableEffect | None = self._current_effect()
+        now: float = self._clock.now()
+        if effect is not None and effect.is_flying(now):
+            painters.table.draw(surface, self._flight_state())
+        else:
+            self._draw_stage(surface, painters)
+        if effect is not None:
+            effect.draw(surface, painters.table.cards, painters.layout, now)
+
+    def _draw_stage(self, surface: pygame.Surface, painters: _Painters) -> None:
         """Draw the match's current stage."""
         stage: Stage = self.match.stage
         if stage is Stage.TURN:
@@ -460,6 +482,7 @@ class GuiApp:
         self._match = None
         self._motion = None
         self._bot_turn = None
+        self._effect = None
         if self._painters is not None:
             self._painters.menu.begin(self._setup)
 
@@ -553,8 +576,9 @@ class GuiApp:
 
     def _play(self) -> None:
         """Play the chosen card; if the next player takes over, the hands change places."""
+        before: PlayerView = self.match.view
         result: TurnResult | None = self.match.play_selected()
-        self._after_play(result)
+        self._after_play(result, before)
         if result is None or self.match.stage is not Stage.COVER:
             return
         view = self.match.view
@@ -574,16 +598,27 @@ class GuiApp:
         revealing: bool = self.match.stage is Stage.COVER
         hand_number: int = self.match.hand_number
         self.match.confirm()
-        if self.match.hand_number != hand_number:
-            self._sound(Sound.DEAL)  # the next hand was dealt
+        if self.match.hand_number != hand_number:  # the next hand was dealt
+            self._effect = TableEffect(self._clock.now())
+            self._sound(Sound.DEAL)
         if revealing:
             duration: float = flip_duration(len(self.match.view.hand))
             self._motion = _Motion(_Move.FLIP, Animation(self._clock.now(), duration))
 
-    def _after_play(self, result: TurnResult | None) -> None:
-        """What follows a card played by a person or a bot: its sound, and saving a won match."""
+    def _after_play(self, result: TurnResult | None, before: PlayerView) -> None:
+        """What follows a card played by a person or a bot.
+
+        The card flies to the table, its sound plays, and a won match is saved.
+
+        Args:
+            result: What the card did, or ``None`` if no card was played.
+            before: The view of the player who played, from just before the card.
+        """
         if result is None:
             return
+        from_top: bool = self.match.is_bot(result.seat) and result.seat != self.match.screen_seat
+        played: PlayedCard = PlayedCard(result, before, from_top)
+        self._effect = TableEffect.after_play(self._clock.now(), played)
         self._sound(sound_for(result))
         if self.match.winner_name is not None:
             self._save_match()
@@ -605,6 +640,12 @@ class GuiApp:
         """Play a sound if sound is on; turn sound off if this computer cannot play it."""
         if self.settings.sound and not self._sounds.play(sound):
             self._change_settings(replace(self.settings, sound=False))
+
+    def _current_effect(self) -> TableEffect | None:
+        """The cards still moving on the table, forgetting an effect that has ended."""
+        if self._effect is not None and self._effect.is_over(self._clock.now()):
+            self._effect = None
+        return self._effect
 
     def _current_motion(self) -> _Motion | None:
         """The movement still in progress, forgetting one that has ended."""
@@ -636,6 +677,21 @@ class GuiApp:
             hint=TURN_HINT,
             hints=self.settings.capture_hints,
         )
+
+    def _flight_state(self) -> TableState:
+        """The playing screen under a flying card: without its table cards.
+
+        Between turns the hand at the bottom is drawn face down, as the hands are changing
+        places while the card flies.
+        """
+        state: TableState = (
+            self._bot_turn_state() if self.match.stage is Stage.BOT_TURN else self._table_state()
+        )
+        empty_table: PlayerView = replace(state.view, table_cards=())
+        state = replace(state, view=empty_table, selected=None, hint=None)
+        if self.match.stage is Stage.COVER:
+            state = replace(state, hand_shown=HandShown.FACE_DOWN)
+        return state
 
     def _bot_turn_state(self) -> TableState:
         """A bot's turn, seen from the side of the person at the screen."""

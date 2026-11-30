@@ -174,6 +174,26 @@ MENU_TOGGLE_STEP: int = 70
 MENU_TOGGLE_WIDTH: int = 64
 MENU_TOGGLE_HEIGHT: int = 34
 
+# --- Cards moving on the table (gui/effects.py) ------------------------------
+
+DECK_POINT: tuple[int, int] = (1310, 390)
+"""Where dealt cards come from: the deck, right of the tray."""
+DEAL_LEFT: int = 590
+DEAL_STEP: int = 130
+DEAL_TOP: int = 115
+DEAL_BOTTOM: int = 730
+"""Where dealt cards go: pairs of places from ``DEAL_LEFT``, ``DEAL_STEP`` apart, each
+pair one up to the opponent's side and one down to the hand."""
+DEAL_CARD_SCALE: float = 0.5
+"""Dealt cards fly at half size, face down."""
+PILE_TOP: tuple[int, int] = (1330, 125)
+PILE_BOTTOM: tuple[int, int] = (1330, 700)
+"""Where a capture goes: the pile of the player at the top or at the bottom."""
+RIPPLE_START: int = 90
+RIPPLE_GROWTH: int = 200
+RIPPLE_WIDTH: int = 3
+"""The brass ring that spreads from the tray's centre after a basra."""
+
 # --- Panels over the game and their buttons ----------------------------------
 
 CONTROL_PANEL: tuple[int, int, int, int] = (120, 100, 1360, 660)
