@@ -244,3 +244,66 @@ Newest decisions are added at the end.
 - **Alternative:** stop the game, or keep asking every turn.
 - **Why:** docs/CODING_STANDARDS.md asks for an algorithmic fallback. Without the stop, a lost
   connection would cost an 8-second wait on each of the AI's 24 turns in a hand.
+
+## Release: external bots and polish
+
+### 26. External bots are loaded from a file the player names
+
+- **Chosen:** `--bot-file` names one Python file; `load_bot_from_file` imports it and returns
+  its one concrete `BasraBot` subclass, after checking it can be created without arguments.
+  Every match makes a new bot from that class. A file that is not a usable bot stops the game
+  before the window opens, with the reason.
+- **Alternatives:** scan a folder for bots; return a bot instead of its class; load the file
+  from the start screen.
+- **Why:** importing a file runs its code, so the game loads only a file the player chose. A
+  class gives each match a fresh bot, since bots remember the cards they saw. The loader follows
+  `load_bot_from_file` in the course's `durak_bot/runner.py`, with stricter checks, so a wrong
+  file fails with a message instead of in the middle of a match.
+
+### 27. Panels and buttons are enums, kept apart from the window
+
+- **Chosen:** `play/panels.py` lists the panels and buttons as enums, which buttons each
+  screen shows and where Back leads. `gui/controls.py` only draws them, from one list of
+  buttons with their rectangles that also serves clicking. `GuiApp` carries out the commands.
+- **Alternative:** panels and buttons as strings inside `GuiApp`.
+- **Why:** a misspelt string is a button that silently does nothing; a misspelt enum member
+  is an error mypy finds. The rules of moving between panels are tested without a window.
+
+### 28. A pause stops one clock
+
+- **Chosen:** every timed thing in a match reads a `PausableClock`, which stands still while a
+  panel is open.
+- **Alternative:** stop and restart each movement and the bot's thinking time one by one.
+- **Why:** one clock cannot forget a movement. After a pause, everything goes on from where it
+  was, instead of jumping to its end. A bot that answers during the pause keeps its card until
+  the game goes on; after Restart, only the new match can play, so an old answer never leaks in.
+
+### 29. The scorebook is a small SQLite file outside the game
+
+- **Chosen:** finished matches go into a per-user SQLite file (`%LOCALAPPDATA%\Basra` on
+  Windows). Each match has a random id made when it starts, and is saved once, as soon as the
+  engine decides the winner. `MatchHistory` stores and reads `MatchRecord` values; the words on
+  the History panel come from `play/messages.py`.
+- **Alternatives:** a JSON file; a file next to the game.
+- **Why:** SQLite is in Python's standard library and writes a whole row or nothing, so a game
+  closed at the wrong moment cannot leave a broken file. Outside the game folder, a new version
+  keeps the results. Saving by id makes a second save of the same match change nothing. The
+  path is passed in, so the tests use a temporary folder and never the player's scorebook.
+
+### 30. Moving cards show only public cards
+
+- **Chosen:** a played card flies from its hand to the table and on to its player's pile, the
+  cards it takes follow it, and dealt cards fly face down. While a card flies, the table is
+  drawn as it was before the play.
+- **Alternative:** no movement: cards jump to their place, as before.
+- **Why:** players can follow what happened, especially a computer's move. A played card is
+  public once played, and the taken cards were on the table, so no movement shows a card of
+  either hand; a test records every face drawn during a flight to prove it.
+
+### 31. Sound is optional and off at first
+
+- **Chosen:** four short sounds (deal, play, take, basra), off until turned on in Options. If
+  the computer cannot play a sound, a warning is logged and the setting turns itself off.
+- **Alternative:** sound on by default; stop the game on an audio error.
+- **Why:** two players share one computer, often where sound is not welcome. A computer without
+  a sound device must still play the game, and the Options panel shows the real state.

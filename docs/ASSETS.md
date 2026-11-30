@@ -43,3 +43,9 @@ What the LGPL asks of us, and where it is done:
 The source's ornate ace of spades comes from Byron Knoll's deck, whose author could not
 confirm it is in the public domain, so the source's plain alternative is used instead
 (`tools/card_sources/README.md`).
+
+## Sounds (`src/basra/assets/sounds/`)
+
+`deal.wav`, `play.wav`, `take.wav` and `basra.wav` were made for this project: short
+synthesized effects (a decaying noise with a pitched click), mono, 22,050 Hz, under a third
+of a second each. They need no licence entry. Sound is off until a player turns it on.

@@ -49,7 +49,8 @@ For the higher grades: design patterns, a thoughtful module architecture, comple
 | 5 | Durak bot and external bots | The Durak bot passes the course runner; Basra can load bots from other `.py` files |
 | 6 | Polish | Sound, tray designs, tutorial, final docs, full review against this file (CI runs from phase 2) |
 
-**Current phase: 2.** (Updated when a phase is done.) Final submission: December 10.
+**Current phase: 5.** External bots are done; the Durak bot is next. Phases 1 to 4 and part
+of phase 6 (sound, tray designs, movement, CI) are done. Final submission: December 10.
 
 ## Architecture
 
