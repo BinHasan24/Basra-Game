@@ -8,12 +8,16 @@ shown under the cards when the player turns that setting on.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from basra.core.capture import Capture
 from basra.core.cards import Card, Rank
 from basra.core.constants import BASRA_POINTS, WINNING_SCORE
 from basra.core.scoring import HandScore
 from basra.play.settings import Settings
+
+if TYPE_CHECKING:  # play.history imports play.match, which imports this module
+    from basra.play.history import MatchRecord
 
 _RANK_NAMES: dict[Rank, str] = {
     Rank.ACE: "Ace",
@@ -223,3 +227,31 @@ def options_lines(settings: Settings) -> tuple[str, ...]:
         One line per option, for example ``("Tray: Copper", "Sound: off")``.
     """
     return f"Tray: {settings.tray.value}", f"Sound: {'on' if settings.sound else 'off'}"
+
+
+EMPTY_HISTORY: str = "Completed matches will appear here."
+"""The History panel before the first match is finished."""
+
+
+def history_line(record: MatchRecord) -> str:
+    """One finished match on the History panel.
+
+    Args:
+        record: The match.
+
+    Returns:
+        For example ``"2026-11-30 14:05   Ali (Person)  101 - 64  Sara (Hard)   Winner: Ali"``.
+    """
+    first, second = record.names
+    left_kind, right_kind = record.kinds
+    left, right = record.scores
+    played: str = record.played.strftime("%Y-%m-%d %H:%M")
+    return (
+        f"{played}   {first} ({left_kind})  {left} - {right}  {second} ({right_kind})   "
+        f"Winner: {record.winner}"
+    )
+
+
+def history_error_line(error: Exception) -> str:
+    """Say on the History panel that the scorebook cannot be read, and why."""
+    return f"Cannot open scorebook: {error}"

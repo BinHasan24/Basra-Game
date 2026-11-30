@@ -1,7 +1,7 @@
 """The panels over the game and their buttons: which buttons each shows and where they lead.
 
 A panel covers the table: the pause panel, a question before leaving a match, the rules,
-the options.
+the options, the history of finished matches.
 While one is open the game clock stands still and the table cannot be clicked.
 
 Panels and buttons are enums rather than strings, so a misspelt name is an error that
@@ -23,6 +23,7 @@ class Panel(Enum):
     LEAVE = "Leave match?"
     RULES = "How to play"
     OPTIONS = "Options"
+    HISTORY = "Match history"
 
 
 class Command(Enum):
@@ -42,9 +43,17 @@ class Command(Enum):
     """Shows the next tray finish."""
     SOUND = "Sound"
     """Turns the card sounds on or off."""
+    HISTORY = "History"
+    NEWER = "Newer"
+    OLDER = "Older"
 
 
-START_SCREEN_COMMANDS: tuple[Command, ...] = (Command.RULES, Command.OPTIONS, Command.QUIT)
+START_SCREEN_COMMANDS: tuple[Command, ...] = (
+    Command.HISTORY,
+    Command.RULES,
+    Command.OPTIONS,
+    Command.QUIT,
+)
 """The buttons along the bottom of the start screen."""
 MATCH_COMMANDS: tuple[Command, ...] = (Command.PAUSE,)
 """The button on the table during a match."""
@@ -61,6 +70,7 @@ PANEL_COMMANDS: dict[Panel, tuple[Command, ...]] = {
     Panel.LEAVE: (Command.LEAVE_NOW, Command.BACK),
     Panel.RULES: (Command.BACK,),
     Panel.OPTIONS: (Command.TRAY, Command.SOUND, Command.BACK),
+    Panel.HISTORY: (Command.NEWER, Command.OLDER, Command.BACK),
 }
 """The buttons of each panel, in the order they are drawn."""
 OPENS: dict[Command, Panel] = {
@@ -70,7 +80,7 @@ OPENS: dict[Command, Panel] = {
     Command.RULES: Panel.RULES,
     Command.OPTIONS: Panel.OPTIONS,
 }
-"""The buttons that only open another panel."""
+"""The buttons that only open another panel. History also reads the scorebook first."""
 
 
 def commands_for(panel: Panel | None, in_menu: bool) -> tuple[Command, ...]:

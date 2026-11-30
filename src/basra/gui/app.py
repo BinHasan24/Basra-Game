@@ -8,18 +8,24 @@ The painters are made again only when the window changes size, because they keep
 (the tray, the cards, rendered text) made for one size.
 
 A panel (``play.panels``) can cover the game: the pause panel, a question before leaving a
-match, the rules. While one is open it takes every click and key, and the game clock
-(``play.clock``) stands still, so a bot's thinking time and every movement wait for it.
+match, the rules, the options, the history. While one is open it takes every click and key,
+and the game clock (``play.clock``) stands still, so a bot's thinking time and every
+movement wait for it.
+
+A match is saved to the scorebook (``play.history``) once, as soon as its winner is known.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime
 from enum import Enum, auto
+from uuid import uuid4
 
 import pygame
 
@@ -38,10 +44,14 @@ from basra.gui.screens import ScreenPainter
 from basra.gui.table_painter import HandShown, TablePainter, TableState
 from basra.gui.tray import TrayBackground
 from basra.play.clock import PausableClock
+from basra.play.history import MatchHistory, record_for
 from basra.play.match import Match, Stage
 from basra.play.messages import (
     DISCARD_NOTE,
+    EMPTY_HISTORY,
     QUICK_RULES,
+    history_error_line,
+    history_line,
     options_lines,
     reveal_line,
     thinking_line,
@@ -153,6 +163,8 @@ class GuiApp:
         setup: The choices the start screen opens with.
         clock: Returns the real time in seconds; tests pass a clock they control. The game
             reads it through a ``PausableClock``, which stands still while a panel is open.
+        history: The scorebook finished matches are saved to, or ``None`` to save nothing,
+            as in the tests.
     """
 
     def __init__(
@@ -160,6 +172,7 @@ class GuiApp:
         make_match: Callable[[GameSetup], Match],
         setup: GameSetup | None = None,
         clock: Callable[[], float] = time.monotonic,
+        history: MatchHistory | None = None,
     ) -> None:
         self._make_match: Callable[[GameSetup], Match] = make_match
         self._setup: GameSetup = setup if setup is not None else GameSetup()
@@ -169,6 +182,13 @@ class GuiApp:
         self._panel: Panel | None = None
         """The panel over the game, or ``None``."""
         self._sounds: CardSounds = CardSounds()
+        self._history: MatchHistory | None = history
+        self._history_page: int = 0
+        self._history_lines: tuple[str, ...] = ()
+        """The History panel's text: the page of the scorebook shown."""
+        self._match_id: str = ""
+        """A name unique to the current match, so it is saved once."""
+        self._is_saved: bool = False
         self._running: bool = True
         self._painters: _Painters | None = None
         self._screen: pygame.Surface | None = None
@@ -220,6 +240,8 @@ class GuiApp:
     def start_game(self) -> None:
         """Leave the start screen and begin a match with its choices."""
         self._match = self._make_match(self._setup)
+        self._match_id = uuid4().hex
+        self._is_saved = False
         self._motion = None
         self._bot_turn = None
         self._sound(Sound.DEAL)
@@ -315,7 +337,7 @@ class GuiApp:
             painters.menu.draw(surface)
         elif self._panel is None:
             self._draw_match(surface, painters)
-        painters.controls.draw(surface, self._panel, self.in_menu, self._panel_lines())
+        painters.controls.draw(surface, self._panel, self.in_menu, self.panel_lines)
 
     def _draw_match(self, surface: pygame.Surface, painters: _Painters) -> None:
         """Draw the match's current stage."""
@@ -390,6 +412,13 @@ class GuiApp:
             case Command.SOUND:
                 self._change_settings(self.settings.switched("sound"))
                 self._sound(Sound.PLAY)  # turning it on plays a sample
+            case Command.HISTORY:
+                self._show_history_page(0)
+                self._open(Panel.HISTORY)
+            case Command.NEWER:
+                self._show_history_page(self._history_page - 1)
+            case Command.OLDER:
+                self._show_history_page(self._history_page + 1)
 
     def _open(self, panel: Panel | None) -> None:
         """Show a panel, or close it with ``None``; the clock stands still while one is open."""
@@ -399,15 +428,32 @@ class GuiApp:
         else:
             self._clock.pause()
 
-    def _panel_lines(self) -> tuple[str, ...]:
-        """The text of the open panel, one line each."""
+    @property
+    def panel_lines(self) -> tuple[str, ...]:
+        """The text of the open panel as it is drawn, one line each; empty without a panel."""
         if self._panel is Panel.RULES:
             return QUICK_RULES
         if self._panel in (Panel.RESTART, Panel.LEAVE):
             return (DISCARD_NOTE,)
         if self._panel is Panel.OPTIONS:
             return options_lines(self.settings)
+        if self._panel is Panel.HISTORY:
+            return self._history_lines
         return ()
+
+    def _show_history_page(self, number: int) -> None:
+        """Read a page of the scorebook; past the oldest match, the last page stays shown."""
+        number = max(0, number)
+        try:
+            records = self._history.page(number) if self._history is not None else ()
+        except sqlite3.Error as error:
+            self._history_lines = (history_error_line(error),)
+            return
+        if records or number == 0:
+            self._history_page = number
+            self._history_lines = tuple(history_line(record) for record in records) or (
+                EMPTY_HISTORY,
+            )
 
     def _back_to_start_screen(self) -> None:
         """End the match and show the start screen with the last choices."""
@@ -535,9 +581,25 @@ class GuiApp:
             self._motion = _Motion(_Move.FLIP, Animation(self._clock.now(), duration))
 
     def _after_play(self, result: TurnResult | None) -> None:
-        """What follows a card played by a person or a bot: its sound."""
-        if result is not None:
-            self._sound(sound_for(result))
+        """What follows a card played by a person or a bot: its sound, and saving a won match."""
+        if result is None:
+            return
+        self._sound(sound_for(result))
+        if self.match.winner_name is not None:
+            self._save_match()
+
+    def _save_match(self) -> None:
+        """Save the finished match to the scorebook, once; a failure is only logged."""
+        if self._history is None or self._is_saved:
+            return
+        try:
+            ended: datetime = datetime.now().astimezone()
+            self._history.save(self._match_id, record_for(self.match, self._setup, ended))
+        except (OSError, sqlite3.Error) as error:
+            logger.warning("Could not save this match: %s", error)
+            return
+        self._is_saved = True
+        logger.info("Match saved to %s", self._history.path)
 
     def _sound(self, sound: Sound) -> None:
         """Play a sound if sound is on; turn sound off if this computer cannot play it."""

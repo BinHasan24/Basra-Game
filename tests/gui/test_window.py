@@ -5,6 +5,8 @@ from __future__ import annotations
 import random
 import threading
 import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pygame
 import pytest
@@ -22,10 +24,12 @@ from basra.gui.audio import CardSounds, Sound, sound_for
 from basra.gui.cards import CardRenderer
 from basra.gui.controls import ControlsPainter
 from basra.gui.layout import Layout
+from basra.play.history import HISTORY_PAGE_SIZE, MatchHistory, MatchRecord
 from basra.play.match import Match, Stage
+from basra.play.messages import EMPTY_HISTORY
 from basra.play.panels import Command, Panel, commands_for
 from basra.play.settings import Settings, TrayFinish
-from basra.play.setup import GameSetup
+from basra.play.setup import GameSetup, SeatChoice, SeatKind
 from helpers import new_match, play_until
 
 SIZE: tuple[int, int] = (1600, 900)
@@ -716,3 +720,98 @@ def test_the_next_hand_is_dealt_with_its_sound(monkeypatch: pytest.MonkeyPatch) 
     played.clear()
     press(app, pygame.K_SPACE)
     assert played == [Sound.DEAL]
+
+
+def finish_match(app: GuiApp, clock: FakeClock) -> None:
+    """Let two computers play the app's match to its end, as the window would."""
+    for _ in range(3000):
+        if app.match.stage is Stage.GAME_OVER:
+            return
+        app.update()
+        clock.wait()
+        if app.match.stage is Stage.HAND_OVER:
+            press(app, pygame.K_RETURN)
+    raise AssertionError("the match did not end")
+
+
+def computers_app(clock: FakeClock, history: MatchHistory | None) -> GuiApp:
+    """Two computers playing to 1 point, so a match ends after one hand."""
+    setup: GameSetup = GameSetup(winning_score=1, seats=(SeatChoice(kind=SeatKind.COMPUTER),) * 2)
+    app: GuiApp = GuiApp(lambda chosen: chosen.make_match(random.Random(9)), setup, clock, history)
+    app.start_game()
+    app.draw(pygame.Surface(SIZE))
+    return app
+
+
+@pytest.mark.usefixtures("patient_window")
+def test_a_finished_match_is_saved_once_and_a_restarted_one_never(tmp_path: Path) -> None:
+    history: MatchHistory = MatchHistory(tmp_path / "matches.sqlite3")
+    clock: FakeClock = FakeClock()
+    app: GuiApp = computers_app(clock, history)
+    finish_match(app, clock)
+    app.update()
+    app.draw(pygame.Surface(SIZE))
+    (saved,) = history.page(0)
+    assert saved.winner == app.match.winner_name
+    assert saved.kinds == ("Medium", "Medium")
+    app.start_game()  # a new match, left before it ends
+    press(app, pygame.K_p)
+    click(app, button(app, Command.RESTART))
+    click(app, button(app, Command.RESTART_NOW))
+    assert len(history.page(0)) == 1
+
+
+@pytest.mark.usefixtures("patient_window")
+def test_a_scorebook_that_cannot_be_written_is_logged_and_the_game_goes_on(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocker: Path = tmp_path / "file"
+    blocker.write_text("not a folder", encoding="utf-8")
+    clock: FakeClock = FakeClock()
+    app: GuiApp = computers_app(clock, MatchHistory(blocker / "matches.sqlite3"))
+    finish_match(app, clock)
+    assert "Could not save this match" in caplog.text
+
+
+def history_lines(app: GuiApp) -> tuple[str, ...]:
+    return app._panel_lines()
+
+
+def test_the_history_panel_pages_through_the_scorebook(tmp_path: Path) -> None:
+    history: MatchHistory = MatchHistory(tmp_path / "matches.sqlite3")
+    when: datetime = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+    for minute in range(HISTORY_PAGE_SIZE + 1):
+        record: MatchRecord = MatchRecord(
+            when + timedelta(minutes=minute), ("A", "B"), ("Person", "Easy"), (5, 1), "A", 5
+        )
+        history.save(str(minute), record)
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock(), history)
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.HISTORY))
+    assert app.panel is Panel.HISTORY
+    assert len(app.panel_lines) == HISTORY_PAGE_SIZE
+    assert app.panel_lines[0].startswith("2026-11-30 09:06")
+    click(app, button(app, Command.OLDER))
+    assert app.panel_lines == ("2026-11-30 09:00   A (Person)  5 - 1  B (Easy)   Winner: A",)
+    click(app, button(app, Command.OLDER))  # nothing older: the last page stays
+    assert len(app.panel_lines) == 1
+    click(app, button(app, Command.NEWER))
+    click(app, button(app, Command.NEWER))  # nothing newer: still the first page
+    assert len(app.panel_lines) == HISTORY_PAGE_SIZE
+    app.draw(pygame.Surface(SIZE))
+
+
+def test_without_a_scorebook_the_history_panel_says_none_is_finished_yet() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.HISTORY))
+    assert app.panel_lines == (EMPTY_HISTORY,)
+
+
+def test_a_scorebook_that_cannot_be_read_says_so_on_the_panel(tmp_path: Path) -> None:
+    broken: Path = tmp_path / "matches.sqlite3"
+    broken.write_text("this is not a database", encoding="utf-8")
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock(), MatchHistory(broken))
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.HISTORY))
+    assert app.panel_lines[0].startswith("Cannot open scorebook:")

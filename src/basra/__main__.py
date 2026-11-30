@@ -23,6 +23,7 @@ from basra.console import ConsoleApp
 from basra.core.constants import WINNING_SCORE
 from basra.core.game import BasraGame
 from basra.gui.app import GuiApp
+from basra.play.history import MatchHistory, default_history_path
 from basra.play.settings import Settings
 from basra.play.setup import GameSetup
 
@@ -143,8 +144,13 @@ def main() -> None:
         except STOP_EXCEPTIONS:
             print("\nGame stopped.")
         return
+    history: MatchHistory = MatchHistory(default_history_path(os.environ, Path.home()))
     try:
-        GuiApp(lambda chosen: chosen.make_match(rng), setup_from(args, os.environ)).run()
+        GuiApp(
+            lambda chosen: chosen.make_match(rng),
+            setup_from(args, os.environ),
+            history=history,
+        ).run()
     except KeyboardInterrupt:
         print("\nGame stopped.")
     finally:

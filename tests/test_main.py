@@ -11,6 +11,7 @@ import pytest
 
 from basra import __main__ as entry
 from basra.bots.ai_client import AiConfig, Provider
+from basra.play.history import MatchHistory
 from basra.play.match import Match
 from basra.play.settings import Settings
 from basra.play.setup import GameSetup
@@ -21,8 +22,14 @@ class FakeApp:
 
     made: ClassVar[list[FakeApp]] = []
 
-    def __init__(self, make_match: Callable[[GameSetup], Match], setup: GameSetup) -> None:
+    def __init__(
+        self,
+        make_match: Callable[[GameSetup], Match],
+        setup: GameSetup,
+        history: MatchHistory | None = None,
+    ) -> None:
         self.setup: GameSetup = setup
+        self.history: MatchHistory | None = history
         self.match: Match = make_match(setup)
         self.ran: bool = False
         FakeApp.made.append(self)
