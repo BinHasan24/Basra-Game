@@ -33,6 +33,7 @@ OTHER_POINTS: str = "Other..."
 START_LABEL: str = "Start game"
 START_HINT: str = "Enter starts, Tab moves between names"
 PERSON_NOTE: str = "A person at this computer."
+EXTERNAL_NOTE: str = "Plays {bot}, the bot loaded with --bot-file."
 AI_NOTE: str = "Asks {model}. If no card comes in {seconds:g} seconds, the hard computer plays it."
 NO_AI_NOTE: str = (
     "No AI is set up on this computer, so the hard computer plays this seat. "
@@ -173,6 +174,8 @@ class StartScreen:
         ]
         x, y = self._inside(box, theme.MENU_KIND_TOP)
         for kind in SeatKind:
+            if kind is SeatKind.EXTERNAL and self._setup.external is None:
+                continue  # offered only when a bot file was loaded
             spots.append(Spot(Control.KIND, (seat, kind), self._chip(kind.value, (x, y))))
             x = spots[-1].rect.right + self._layout.px(theme.MENU_CHIP_GAP)
         if self._setup.seats[seat].kind is SeatKind.COMPUTER:
@@ -341,6 +344,8 @@ class StartScreen:
             return LEVEL_NOTES[choice.level], theme.MENU_NOTE_TOP
         if choice.kind is SeatKind.AI:
             return ai_note(self._setup.ai), theme.MENU_LEVEL_TOP
+        if choice.kind is SeatKind.EXTERNAL and self._setup.external is not None:
+            return EXTERNAL_NOTE.format(bot=self._setup.external.__name__), theme.MENU_LEVEL_TOP
         return PERSON_NOTE, theme.MENU_LEVEL_TOP
 
     def _draw_game_texts(self, surface: pygame.Surface) -> None:

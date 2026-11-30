@@ -5,14 +5,16 @@ from __future__ import annotations
 import logging
 import random
 from dataclasses import replace
+from typing import ClassVar
 
 import pytest
 
 from basra.bots.ai_client import AiConfig, Provider
 from basra.bots.factory import Level
+from basra.bots.medium import MediumBot
 from basra.play.match import Match, Stage
 from basra.play.settings import Settings
-from basra.play.setup import NAME_LENGTH, GameSetup, SeatChoice, SeatKind
+from basra.play.setup import EXTERNAL_NAME, NAME_LENGTH, GameSetup, SeatChoice, SeatKind
 
 
 def test_by_default_a_person_plays_the_medium_computer_to_101() -> None:
@@ -82,3 +84,29 @@ def test_an_ai_seat_asks_the_configured_model(caplog: pytest.LogCaptureFixture) 
     with caplog.at_level(logging.INFO):
         setup.make_match(random.Random(1))
     assert "The AI player asks local-model (openai)" in caplog.text
+
+
+class CountedBot(MediumBot):
+    """A medium computer that counts how many were made."""
+
+    made: ClassVar[int] = 0
+
+    def __init__(self) -> None:
+        CountedBot.made += 1
+
+
+def test_an_external_seat_plays_a_new_bot_of_the_loaded_class_each_match() -> None:
+    setup: GameSetup = GameSetup(external=CountedBot)
+    setup = setup.with_seat(1, SeatChoice(kind=SeatKind.EXTERNAL))
+    assert setup.seats[1].shown_name(1) == EXTERNAL_NAME
+    CountedBot.made = 0
+    match: Match = setup.make_match(random.Random(1))
+    setup.make_match(random.Random(1))
+    assert match.names[1] == "Guest bot"
+    assert match.is_bot(1)
+    assert CountedBot.made == 2
+
+
+def test_an_external_seat_without_a_loaded_class_is_played_by_the_computer() -> None:
+    setup: GameSetup = GameSetup().with_seat(1, SeatChoice(kind=SeatKind.EXTERNAL))
+    assert setup.make_match(random.Random(1)).is_bot(1)

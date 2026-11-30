@@ -7,9 +7,10 @@ import pytest
 
 from basra.bots.ai_client import AiConfig, Provider
 from basra.bots.factory import Level
+from basra.bots.medium import MediumBot
 from basra.gui.assets import Fonts
 from basra.gui.layout import Layout
-from basra.gui.menu import NO_AI_NOTE, Control, Spot, StartScreen, ai_note
+from basra.gui.menu import EXTERNAL_NOTE, NO_AI_NOTE, Control, Spot, StartScreen, ai_note
 from basra.gui.tray import TrayBackground
 from basra.play.setup import GameSetup, SeatChoice, SeatKind
 from helpers import SCREEN_SIZES
@@ -152,3 +153,31 @@ def test_an_ai_seat_draws_at_every_size(size: tuple[int, int]) -> None:
     surface: pygame.Surface = pygame.Surface(size)
     start.draw(surface)
     assert all(surface.get_rect().contains(s.rect) for s in start.controls())
+
+
+def kinds_offered(start: StartScreen, seat: int) -> list[SeatKind]:
+    return [
+        s.value[1] for s in start.controls() if s.control is Control.KIND and s.value[0] == seat
+    ]
+
+
+def test_the_external_chip_appears_only_when_a_bot_file_was_loaded() -> None:
+    assert SeatKind.EXTERNAL not in kinds_offered(screen(), 1)
+    start: StartScreen = screen(GameSetup(external=MediumBot))
+    assert SeatKind.EXTERNAL in kinds_offered(start, 1)
+    start.click(spot(start, Control.KIND, (1, SeatKind.EXTERNAL)).rect.center)
+    assert start.setup.seats[1].kind is SeatKind.EXTERNAL
+
+
+@pytest.mark.parametrize("size", SCREEN_SIZES)
+def test_an_external_seat_names_its_bot_and_draws_at_every_size(size: tuple[int, int]) -> None:
+    setup: GameSetup = GameSetup(external=MediumBot).with_seat(
+        1, SeatChoice(kind=SeatKind.EXTERNAL)
+    )
+    start: StartScreen = screen(setup, Layout(*size))
+    surface: pygame.Surface = pygame.Surface(size)
+    start.draw(surface)
+    assert all(surface.get_rect().contains(s.rect) for s in start.controls())
+    assert (
+        EXTERNAL_NOTE.format(bot="MediumBot") == "Plays MediumBot, the bot loaded with --bot-file."
+    )
