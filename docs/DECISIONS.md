@@ -199,3 +199,48 @@ Newest decisions are added at the end.
 - **Why:** a card that captures never lands on the table, so a bot cannot see it in later
   views; but both players saw it played. The hooks pass only that public information, and the
   bot still never sees the opponent's hand.
+
+## Phase 4: AI opponent
+
+### 22. The AI asks a model through a one-method interface, in two web formats, without an SDK
+
+- **Chosen:** `LlmClient.complete(system, prompt) -> str`, with two clients: `AnthropicClient`
+  (Messages API) and `OpenAiClient` (chat completions, which OpenRouter, Groq, Ollama and
+  LM Studio also accept). Environment variables choose the provider, the model and the key.
+  Requests use `urllib` from the standard library.
+- **Alternatives:** one provider only; the providers' official SDK packages.
+- **Why:** the provider is not chosen yet, and these two formats reach most providers,
+  including free models on the player's own computer. No new dependency to install, and the
+  key is handled in one small place that never logs or shows it. The bot depends only on
+  the interface, so the tests use a fake model and never the network.
+
+### 23. The game works out the captures; the model only chooses
+
+- **Chosen:** for every card in the AI's hand, the prompt says what `find_capture` returns:
+  the cards taken, the points, a basra, the table left. The answer is one JSON object naming a
+  card, and `parse_reply` accepts it only if the card is in the hand.
+- **Alternative:** give the model the rules and the position, and let it work out captures.
+- **Why:** the rules stay in `core/`, never copied into a prompt the model may misread, so a
+  weak model can play a poor card but never a wrong capture. The check of the answer is short
+  and fully tested.
+
+### 24. A bot chooses on a worker thread
+
+- **Chosen:** on a bot's turn the window starts a `BotThinking`, which runs
+  `Match.bot_choice` on a daemon thread. Each frame looks whether the card is ready; the card
+  is played on the main thread with `Match.play_bot_card`.
+- **Alternatives:** wait for the bot inside the frame loop; rewrite the loop with `asyncio`.
+- **Why:** an AI may wait up to 8 seconds for the network. Inside the frame loop the window
+  would freeze, and Windows marks a window that stops answering for about 5 seconds as "Not
+  Responding". Nothing changes the match or the bot while it chooses, so no locks are needed.
+  `asyncio` would change the whole loop for one waiting call.
+
+### 25. The Hard computer stands in for the AI
+
+- **Chosen:** when the model gives no valid card, the Hard computer chooses that card and a
+  warning is logged. After two failures in a row the model is not asked again in this game.
+  With no AI settings at all, an AI seat is played by the Hard computer, and the start screen
+  says so.
+- **Alternative:** stop the game, or keep asking every turn.
+- **Why:** docs/CODING_STANDARDS.md asks for an algorithmic fallback. Without the stop, a lost
+  connection would cost an 8-second wait on each of the AI's 24 turns in a hand.

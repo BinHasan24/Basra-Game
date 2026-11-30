@@ -8,17 +8,22 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import random
+from collections.abc import Mapping
 from dataclasses import replace
 
 import pygame
 
+from basra.bots.ai_client import AiConfig, AiSetupError, ai_config_from
 from basra.console import ConsoleApp
 from basra.core.constants import WINNING_SCORE
 from basra.core.game import BasraGame
 from basra.gui.app import GuiApp
 from basra.play.settings import Settings
 from basra.play.setup import GameSetup
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 # Ctrl+C or the end of the input stops the game without a traceback.
 STOP_EXCEPTIONS: tuple[type[BaseException], ...] = (KeyboardInterrupt, EOFError)
@@ -31,7 +36,7 @@ def parse_arguments() -> argparse.Namespace:
         The parsed options.
     """
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
-        description="Play Basra: two players on one computer."
+        description="Play Basra on one computer, against a person, the computer or an AI."
     )
     parser.add_argument("--names", nargs=2, default=None, metavar="NAME", help="both names")
     parser.add_argument(
@@ -54,16 +59,35 @@ def parse_arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def setup_from(args: argparse.Namespace) -> GameSetup:
-    """Fill in the start screen from the command line.
+def read_ai_settings(env: Mapping[str, str]) -> AiConfig | None:
+    """Read the AI player's settings, and say in the log what is wrong with them.
+
+    Args:
+        env: The environment variables.
+
+    Returns:
+        The settings, or ``None`` if they are missing or incomplete.
+    """
+    try:
+        return ai_config_from(env)
+    except AiSetupError as error:
+        logger.warning("The AI player is not set up: %s", error)
+        return None
+
+
+def setup_from(args: argparse.Namespace, env: Mapping[str, str]) -> GameSetup:
+    """Fill in the start screen from the command line and the environment.
 
     Args:
         args: The parsed options.
+        env: The environment variables, where the AI settings are.
 
     Returns:
         The choices the start screen opens with.
     """
-    setup: GameSetup = GameSetup().with_winning_score(args.points)
+    setup: GameSetup = replace(GameSetup(), ai=read_ai_settings(env)).with_winning_score(
+        args.points
+    )
     if args.names:
         for seat, name in enumerate(args.names):
             setup = setup.with_seat(seat, replace(setup.seats[seat], name=name))
@@ -91,7 +115,7 @@ def main() -> None:
             print("\nGame stopped.")
         return
     try:
-        GuiApp(lambda chosen: chosen.make_match(rng), setup_from(args)).run()
+        GuiApp(lambda chosen: chosen.make_match(rng), setup_from(args, os.environ)).run()
     except KeyboardInterrupt:
         print("\nGame stopped.")
     finally:

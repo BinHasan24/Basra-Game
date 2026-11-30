@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import random
+import threading
+import time
 
 import pygame
 import pytest
@@ -11,6 +13,8 @@ from basra.bots.base import BasraBot
 from basra.bots.medium import MediumBot
 from basra.core.cards import Card
 from basra.core.game import BasraGame
+from basra.core.view import PlayerView
+from basra.gui import app as window
 from basra.gui import theme
 from basra.gui.app import GuiApp, first_window_size
 from basra.gui.cards import CardRenderer
@@ -348,12 +352,28 @@ def test_the_turning_hand_ends_face_up() -> None:
     assert not app.is_moving
 
 
-def bot_app(clock: FakeClock, bot_seat: int = 0) -> GuiApp:
-    """A person against the medium computer; with ``bot_seat`` 0 the person plays first."""
+LONG_WAIT: float = 2.0
+"""Far longer than a test bot needs; only reached if its worker thread hangs."""
+
+
+@pytest.fixture
+def patient_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let each frame wait for a bot's worker thread, so slow test machines give the same result.
+
+    The real window waits a few milliseconds per frame; a fast bot is done long before.
+    """
+    monkeypatch.setattr(window, "BOT_ANSWER_WAIT", LONG_WAIT)
+
+
+def bot_app(clock: FakeClock, bot_seat: int = 0, bot: BasraBot | None = None) -> GuiApp:
+    """A person against a bot, the medium computer unless another is given.
+
+    With ``bot_seat`` 0 the person plays first.
+    """
 
     def new(_: GameSetup) -> Match:
         bots: list[BasraBot | None] = [None, None]
-        bots[bot_seat] = MediumBot()
+        bots[bot_seat] = bot or MediumBot()
         return Match(BasraGame(("Hussein", "Computer"), rng=random.Random(5)), bots)
 
     app: GuiApp = GuiApp(new, None, clock)
@@ -362,6 +382,7 @@ def bot_app(clock: FakeClock, bot_seat: int = 0) -> GuiApp:
     return app
 
 
+@pytest.mark.usefixtures("patient_window")
 def test_the_computer_plays_after_its_thinking_time() -> None:
     clock: FakeClock = FakeClock()
     app: GuiApp = bot_app(clock, bot_seat=1)  # seat 1 plays first: the computer
@@ -377,6 +398,7 @@ def test_the_computer_plays_after_its_thinking_time() -> None:
     assert app.match.last_move.startswith("Computer played")
 
 
+@pytest.mark.usefixtures("patient_window")
 def test_against_the_computer_the_persons_hand_stays_up_and_its_hand_is_never_shown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -389,6 +411,7 @@ def test_against_the_computer_the_persons_hand_stays_up_and_its_hand_is_never_sh
     assert not computer_hand & seen
 
 
+@pytest.mark.usefixtures("patient_window")
 def test_after_the_persons_card_the_computer_plays_without_any_hand_over() -> None:
     clock: FakeClock = FakeClock()
     app: GuiApp = bot_app(clock, bot_seat=0)  # the person plays first
@@ -410,3 +433,37 @@ def test_a_bots_turn_is_drawn_with_its_name() -> None:
     surface.fill((255, 0, 255))
     app.draw(surface)
     assert surface.get_at((0, 0))[:3] != (255, 0, 255)
+
+
+class WaitingBot(MediumBot):
+    """Plays like the medium computer, but only once the test lets it answer, like an AI."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.may_answer: threading.Event = threading.Event()
+
+    def choose_card(self, view: PlayerView) -> Card:
+        """Wait for the test, then choose."""
+        self.may_answer.wait(LONG_WAIT)
+        return super().choose_card(view)
+
+
+def test_the_window_keeps_drawing_and_listening_while_a_slow_bot_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock: FakeClock = FakeClock()
+    bot: WaitingBot = WaitingBot()
+    app: GuiApp = bot_app(clock, bot_seat=1, bot=bot)
+    app.update()  # the bot starts choosing on its worker thread
+    clock.wait(5.0)  # its thinking time is long over
+    started: float = time.monotonic()
+    app.update()
+    app.draw(pygame.Surface(SIZE))
+    press(app, pygame.K_F11)
+    assert time.monotonic() - started < 0.5
+    assert stage(app) is Stage.BOT_TURN
+    assert app.settings.full_screen is False
+    bot.may_answer.set()
+    monkeypatch.setattr(window, "BOT_ANSWER_WAIT", LONG_WAIT)
+    app.update()
+    assert stage(app) is Stage.TURN
