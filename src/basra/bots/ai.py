@@ -10,6 +10,7 @@ is not asked again in this game, so a missing connection costs at most two waits
 from __future__ import annotations
 
 import logging
+import time
 
 from basra.bots.ai_client import AiConfig, LlmClient, LlmError, make_client
 from basra.bots.ai_prompt import SYSTEM_PROMPT, AiChoice, ReplyError, describe_position, parse_reply
@@ -83,6 +84,7 @@ class AiBot(BasraBot):
         if not self.is_asking:
             return self._fallback.choose_card(view)
         prompt: str = describe_position(view, self._seen, self._winning_score)
+        started: float = time.monotonic()
         try:
             choice: AiChoice = parse_reply(self._client.complete(SYSTEM_PROMPT, prompt), view.hand)
         except (LlmError, ReplyError) as error:
@@ -92,7 +94,8 @@ class AiBot(BasraBot):
                 logger.warning("The AI failed %d times; the hard computer plays on", MAX_FAILURES)
             return self._fallback.choose_card(view)
         self._failures = 0
-        logger.debug("The AI plays %s: %s", choice.card, choice.reason)
+        seconds: float = time.monotonic() - started
+        logger.debug("The AI plays %s in %.2f s: %s", choice.card, seconds, choice.reason)
         return choice.card
 
 
