@@ -37,9 +37,15 @@ from basra.gui.table_painter import HandShown, TablePainter, TableState
 from basra.gui.tray import TrayBackground
 from basra.play.clock import PausableClock
 from basra.play.match import Match, Stage
-from basra.play.messages import DISCARD_NOTE, QUICK_RULES, reveal_line, thinking_line
+from basra.play.messages import (
+    DISCARD_NOTE,
+    QUICK_RULES,
+    options_lines,
+    reveal_line,
+    thinking_line,
+)
 from basra.play.panels import OPENS, Command, Panel, panel_after_back
-from basra.play.settings import Settings
+from basra.play.settings import Settings, TrayFinish
 from basra.play.setup import GameSetup
 from basra.play.thinking import BotThinking
 
@@ -93,9 +99,9 @@ class _Painters:
     menu: StartScreen
 
     @classmethod
-    def for_size(cls, size: tuple[int, int]) -> _Painters:
+    def for_size(cls, size: tuple[int, int], finish: TrayFinish) -> _Painters:
         layout: Layout = Layout(*size)
-        tray: TrayBackground = TrayBackground(layout)
+        tray: TrayBackground = TrayBackground(layout, finish)
         fonts: Fonts = Fonts.for_layout(layout)
         table: TablePainter = TablePainter(layout, tray, fonts)
         return cls(
@@ -374,6 +380,9 @@ class GuiApp:
                 self._back_to_start_screen()
             case Command.QUIT:
                 self._running = False
+            case Command.TRAY:
+                self._change_settings(replace(self.settings, tray=self.settings.tray.following()))
+                self._painters = None  # the tray is drawn once per size, so draw it again
 
     def _open(self, panel: Panel | None) -> None:
         """Show a panel, or close it with ``None``; the clock stands still while one is open."""
@@ -389,6 +398,8 @@ class GuiApp:
             return QUICK_RULES
         if self._panel in (Panel.RESTART, Panel.LEAVE):
             return (DISCARD_NOTE,)
+        if self._panel is Panel.OPTIONS:
+            return options_lines(self.settings)
         return ()
 
     def _back_to_start_screen(self) -> None:
@@ -525,7 +536,7 @@ class GuiApp:
             self._painters is None
             or (self._painters.layout.width, self._painters.layout.height) != size
         ):
-            self._painters = _Painters.for_size(size)
+            self._painters = _Painters.for_size(size, self.settings.tray)
             self._painters.menu.begin(self._setup)
             logger.debug("Painters made for %d x %d", *size)
         return self._painters

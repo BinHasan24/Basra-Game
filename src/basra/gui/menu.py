@@ -245,9 +245,7 @@ class StartScreen:
             self._other_text = ""
             self._setup = setup.with_winning_score(spot.value)
         elif spot.control is Control.TOGGLE and isinstance(spot.value, str):
-            current: bool = bool(getattr(setup.settings, spot.value))
-            settings: Settings = replace(setup.settings, **{spot.value: not current})
-            self._setup = replace(setup, settings=settings)
+            self._setup = replace(setup, settings=setup.settings.switched(spot.value))
 
     def type_text(self, text: str) -> None:
         """Add typed letters to the name being typed, or digits to the points.

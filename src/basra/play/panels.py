@@ -1,6 +1,7 @@
 """The panels over the game and their buttons: which buttons each shows and where they lead.
 
-A panel covers the table: the pause panel, a question before leaving a match, the rules.
+A panel covers the table: the pause panel, a question before leaving a match, the rules,
+the options.
 While one is open the game clock stands still and the table cannot be clicked.
 
 Panels and buttons are enums rather than strings, so a misspelt name is an error that
@@ -21,6 +22,7 @@ class Panel(Enum):
     RESTART = "Restart match?"
     LEAVE = "Leave match?"
     RULES = "How to play"
+    OPTIONS = "Options"
 
 
 class Command(Enum):
@@ -31,21 +33,32 @@ class Command(Enum):
     RESTART = "Restart"
     MAIN_MENU = "Main menu"
     RULES = "How to play"
+    OPTIONS = "Options"
     QUIT = "Quit"
     RESTART_NOW = "Restart now"
     LEAVE_NOW = "Leave now"
     BACK = "Back"
+    TRAY = "Tray"
+    """Shows the next tray finish."""
 
 
-START_SCREEN_COMMANDS: tuple[Command, ...] = (Command.RULES, Command.QUIT)
+START_SCREEN_COMMANDS: tuple[Command, ...] = (Command.RULES, Command.OPTIONS, Command.QUIT)
 """The buttons along the bottom of the start screen."""
 MATCH_COMMANDS: tuple[Command, ...] = (Command.PAUSE,)
 """The button on the table during a match."""
 PANEL_COMMANDS: dict[Panel, tuple[Command, ...]] = {
-    Panel.PAUSED: (Command.RESUME, Command.RESTART, Command.MAIN_MENU, Command.RULES, Command.QUIT),
+    Panel.PAUSED: (
+        Command.RESUME,
+        Command.RESTART,
+        Command.MAIN_MENU,
+        Command.RULES,
+        Command.OPTIONS,
+        Command.QUIT,
+    ),
     Panel.RESTART: (Command.RESTART_NOW, Command.BACK),
     Panel.LEAVE: (Command.LEAVE_NOW, Command.BACK),
     Panel.RULES: (Command.BACK,),
+    Panel.OPTIONS: (Command.TRAY, Command.BACK),
 }
 """The buttons of each panel, in the order they are drawn."""
 OPENS: dict[Command, Panel] = {
@@ -53,6 +66,7 @@ OPENS: dict[Command, Panel] = {
     Command.RESTART: Panel.RESTART,
     Command.MAIN_MENU: Panel.LEAVE,
     Command.RULES: Panel.RULES,
+    Command.OPTIONS: Panel.OPTIONS,
 }
 """The buttons that only open another panel."""
 

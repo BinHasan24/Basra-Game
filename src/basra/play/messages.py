@@ -13,6 +13,7 @@ from basra.core.capture import Capture
 from basra.core.cards import Card, Rank
 from basra.core.constants import BASRA_POINTS, WINNING_SCORE
 from basra.core.scoring import HandScore
+from basra.play.settings import Settings
 
 _RANK_NAMES: dict[Rank, str] = {
     Rank.ACE: "Ace",
@@ -210,3 +211,15 @@ QUICK_RULES: tuple[str, ...] = (
 the numbers written here agree with ``core.constants``."""
 DISCARD_NOTE: str = "Current match progress will be discarded."
 """Under the questions before restarting or leaving a match."""
+
+
+def options_lines(settings: Settings) -> tuple[str, ...]:
+    """The Options panel's text: what each of its buttons changes is set to now.
+
+    Args:
+        settings: The current settings.
+
+    Returns:
+        One line per option, for example ``("Tray: Copper",)``.
+    """
+    return (f"Tray: {settings.tray.value}",)

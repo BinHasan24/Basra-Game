@@ -26,6 +26,9 @@ COPPER_LIGHT: Color = (167, 100, 58)
 out: card against tray went from 3.45:1 to 4.36:1 (docs/DECISIONS.md, decision 16)."""
 COPPER_DARK: Color = (95, 49, 27)
 COPPER_LINE: Color = (128, 70, 37)
+SILVER_LIGHT: Color = (161, 169, 172)
+SILVER_DARK: Color = (63, 72, 77)
+"""The silver tray's gradient, in place of the copper's (Options, "Tray")."""
 BRASS: Color = (226, 178, 98)
 TEXT: Color = (240, 220, 190)
 TEXT_QUIET: Color = (170, 140, 110)
@@ -85,6 +88,14 @@ TRAY_TEXTURE_SEED: int = 7
 """Seed for the hammer marks, so the tray looks the same every time."""
 GRADIENT_STEPS: int = 96
 """Rings used to draw a smooth radial gradient."""
+ENGRAVED_STARS: int = 32
+"""Stars engraved around the edge of the "Engraved" tray."""
+ENGRAVED_RING: float = 0.92
+"""Where the stars sit, as a share of the tray's radius."""
+STAR_TIPS: int = 8
+STAR_OUTER: int = 7
+STAR_INNER: int = 4
+"""Each star's tips and the corners between them lie at these distances from its centre."""
 
 # --- Places on the canvas ---------------------------------------------------
 

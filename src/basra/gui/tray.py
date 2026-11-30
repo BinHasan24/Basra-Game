@@ -15,6 +15,7 @@ import pygame
 
 from basra.gui import theme
 from basra.gui.layout import Layout
+from basra.play.settings import TrayFinish
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -50,10 +51,12 @@ class TrayBackground:
 
     Args:
         layout: The window geometry.
+        finish: The look of the tray: copper, silver, or copper with engraved stars.
     """
 
-    def __init__(self, layout: Layout) -> None:
+    def __init__(self, layout: Layout, finish: TrayFinish = TrayFinish.COPPER) -> None:
         self._layout: Layout = layout
+        self._finish: TrayFinish = finish
         self._surface: pygame.Surface | None = None
 
     def surface(self) -> pygame.Surface:
@@ -100,15 +103,46 @@ class TrayBackground:
         return pygame.transform.gaussian_blur(shadow, blur)
 
     def _draw_tray(self) -> pygame.Surface:
-        """The copper disc: a gradient, hammer marks, a brass rim and an engraved ring."""
+        """The metal disc: a gradient, hammer marks, a brass rim and an engraved ring."""
         radius: int = self._layout.px(theme.TRAY_RADIUS)
-        tray: pygame.Surface = radial_disc(
-            radius, (*theme.COPPER_LIGHT, 255), (*theme.COPPER_DARK, 255)
+        light, dark = (
+            (theme.SILVER_LIGHT, theme.SILVER_DARK)
+            if self._finish is TrayFinish.SILVER
+            else (theme.COPPER_LIGHT, theme.COPPER_DARK)
         )
+        tray: pygame.Surface = radial_disc(radius, (*light, 255), (*dark, 255))
         tray.blit(self._draw_dimples(radius), (0, 0))
         _keep_inside_circle(tray, radius)
         self._draw_rim(tray, radius)
+        if self._finish is TrayFinish.ENGRAVED:
+            self._draw_stars(tray, radius)
         return tray
+
+    def _draw_stars(self, tray: pygame.Surface, radius: int) -> None:
+        """A ring of small engraved stars near the edge, in brass outline."""
+        ring: float = radius * theme.ENGRAVED_RING
+        for index in range(theme.ENGRAVED_STARS):
+            angle: float = index * math.tau / theme.ENGRAVED_STARS
+            centre: tuple[int, int] = (
+                radius + int(ring * math.cos(angle)),
+                radius + int(ring * math.sin(angle)),
+            )
+            pygame.draw.polygon(tray, theme.BRASS, self._star(centre), 1)
+
+    def _star(self, centre: tuple[int, int]) -> list[tuple[float, float]]:
+        """The corners of one star: tips and inner corners in turn, around its centre."""
+        outer: int = self._layout.px(theme.STAR_OUTER)
+        inner: int = self._layout.px(theme.STAR_INNER)
+        corners: int = 2 * theme.STAR_TIPS
+        return [
+            (
+                centre[0]
+                + math.cos(corner * math.tau / corners) * (inner if corner % 2 else outer),
+                centre[1]
+                + math.sin(corner * math.tau / corners) * (inner if corner % 2 else outer),
+            )
+            for corner in range(corners)
+        ]
 
     def _draw_dimples(self, radius: int) -> pygame.Surface:
         """Hammer marks: a light rim above and a dark rim below each, softened by a blur."""

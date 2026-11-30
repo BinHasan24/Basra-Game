@@ -23,7 +23,7 @@ from basra.gui.controls import ControlsPainter
 from basra.gui.layout import Layout
 from basra.play.match import Match, Stage
 from basra.play.panels import Command, Panel, commands_for
-from basra.play.settings import Settings
+from basra.play.settings import Settings, TrayFinish
 from basra.play.setup import GameSetup
 from helpers import new_match, play_until
 
@@ -623,3 +623,35 @@ def test_every_panel_is_drawn_over_the_game() -> None:
         first: Command = commands_for(app.panel, in_menu=False)[0]
         x, y = button(app, first)
         assert surface.get_at((x, y - 20))[:3] == theme.FIELD  # above the label
+
+
+def test_options_change_the_tray_for_this_game_and_the_next() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.OPTIONS))
+    assert app.panel is Panel.OPTIONS
+    centre: tuple[int, int] = Layout(*SIZE).point(*theme.TRAY_CENTRE)
+    click(app, button(app, Command.TRAY))
+    assert app.settings.tray is TrayFinish.SILVER
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.BACK))
+    press(app, pygame.K_ESCAPE)
+    surface: pygame.Surface = pygame.Surface(SIZE)
+    app.draw(surface)
+    red, green, _, _ = surface.get_at(centre)
+    assert abs(red - green) < 20  # silver now, not copper
+    app.start_game()
+    assert app.settings.tray is TrayFinish.SILVER
+
+
+def test_options_open_from_the_start_screen_and_say_what_is_chosen() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.OPTIONS))
+    for _ in range(2):
+        click(app, button(app, Command.TRAY))
+        app.draw(pygame.Surface(SIZE))  # a frame between the clicks, as in the real window
+    assert app.settings.tray is TrayFinish.ENGRAVED
+    click(app, button(app, Command.BACK))
+    assert app.panel is None
+    assert app.in_menu
