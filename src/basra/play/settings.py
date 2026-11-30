@@ -38,18 +38,20 @@ class Settings:
         card_names: Every hand card shows its English name, not only the one pointed at.
         full_screen: The game fills the screen; F11 switches.
         tray: The look of the tray, chosen in Options.
+        sound: Card sounds play; off until turned on in Options.
     """
 
     capture_hints: bool = True
     card_names: bool = False
     full_screen: bool = True
     tray: TrayFinish = TrayFinish.COPPER
+    sound: bool = False
 
     def switched(self, name: str) -> Settings:
         """Return a copy with one on/off setting turned over.
 
         Args:
-            name: ``"capture_hints"``, ``"card_names"`` or ``"full_screen"``.
+            name: ``"capture_hints"``, ``"card_names"``, ``"full_screen"`` or ``"sound"``.
 
         Returns:
             The new settings.
@@ -64,4 +66,6 @@ class Settings:
                 return replace(self, card_names=not self.card_names)
             case "full_screen":
                 return replace(self, full_screen=not self.full_screen)
+            case "sound":
+                return replace(self, sound=not self.sound)
         raise ValueError(f"{name!r} is not an on/off setting")

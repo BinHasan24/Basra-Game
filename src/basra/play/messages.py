@@ -220,6 +220,6 @@ def options_lines(settings: Settings) -> tuple[str, ...]:
         settings: The current settings.
 
     Returns:
-        One line per option, for example ``("Tray: Copper",)``.
+        One line per option, for example ``("Tray: Copper", "Sound: off")``.
     """
-    return (f"Tray: {settings.tray.value}",)
+    return f"Tray: {settings.tray.value}", f"Sound: {'on' if settings.sound else 'off'}"

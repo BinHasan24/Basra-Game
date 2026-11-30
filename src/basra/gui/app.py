@@ -25,8 +25,10 @@ import pygame
 
 from basra.core.cards import Card
 from basra.core.constants import CARDS_PER_DEAL
+from basra.core.game import TurnResult
 from basra.gui import theme
 from basra.gui.assets import Fonts
+from basra.gui.audio import CardSounds, Sound, sound_for
 from basra.gui.controls import ControlsPainter
 from basra.gui.handover import HandoverPainter, flip_duration, swap_duration
 from basra.gui.layout import Layout, Point, card_index_at
@@ -166,6 +168,7 @@ class GuiApp:
         self._clock: PausableClock = PausableClock(clock)
         self._panel: Panel | None = None
         """The panel over the game, or ``None``."""
+        self._sounds: CardSounds = CardSounds()
         self._running: bool = True
         self._painters: _Painters | None = None
         self._screen: pygame.Surface | None = None
@@ -219,6 +222,7 @@ class GuiApp:
         self._match = self._make_match(self._setup)
         self._motion = None
         self._bot_turn = None
+        self._sound(Sound.DEAL)
         logger.info("New game: %s", " against ".join(self.match.names))
 
     def run(self) -> None:
@@ -277,7 +281,7 @@ class GuiApp:
         card: Card | None = self._bot_turn.thinking.result(BOT_ANSWER_WAIT)
         if card is not None:
             self._bot_turn = None
-            match.play_bot_card(card)
+            self._after_play(match.play_bot_card(card))
 
     def handle(self, event: pygame.event.Event) -> None:
         """React to one window event.
@@ -383,6 +387,9 @@ class GuiApp:
             case Command.TRAY:
                 self._change_settings(replace(self.settings, tray=self.settings.tray.following()))
                 self._painters = None  # the tray is drawn once per size, so draw it again
+            case Command.SOUND:
+                self._change_settings(self.settings.switched("sound"))
+                self._sound(Sound.PLAY)  # turning it on plays a sample
 
     def _open(self, panel: Panel | None) -> None:
         """Show a panel, or close it with ``None``; the clock stands still while one is open."""
@@ -500,7 +507,9 @@ class GuiApp:
 
     def _play(self) -> None:
         """Play the chosen card; if the next player takes over, the hands change places."""
-        if self.match.play_selected() is None or self.match.stage is not Stage.COVER:
+        result: TurnResult | None = self.match.play_selected()
+        self._after_play(result)
+        if result is None or self.match.stage is not Stage.COVER:
             return
         view = self.match.view
         counts: tuple[int, int] = (view.opponent_card_count, len(view.hand))
@@ -517,10 +526,23 @@ class GuiApp:
             self._back_to_start_screen()
             return
         revealing: bool = self.match.stage is Stage.COVER
+        hand_number: int = self.match.hand_number
         self.match.confirm()
+        if self.match.hand_number != hand_number:
+            self._sound(Sound.DEAL)  # the next hand was dealt
         if revealing:
             duration: float = flip_duration(len(self.match.view.hand))
             self._motion = _Motion(_Move.FLIP, Animation(self._clock.now(), duration))
+
+    def _after_play(self, result: TurnResult | None) -> None:
+        """What follows a card played by a person or a bot: its sound."""
+        if result is not None:
+            self._sound(sound_for(result))
+
+    def _sound(self, sound: Sound) -> None:
+        """Play a sound if sound is on; turn sound off if this computer cannot play it."""
+        if self.settings.sound and not self._sounds.play(sound):
+            self._change_settings(replace(self.settings, sound=False))
 
     def _current_motion(self) -> _Motion | None:
         """The movement still in progress, forgetting one that has ended."""

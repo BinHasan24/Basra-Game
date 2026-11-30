@@ -18,7 +18,7 @@ def test_the_tray_finishes_go_round_in_order() -> None:
     assert finish is TrayFinish.COPPER
 
 
-@pytest.mark.parametrize("name", ["capture_hints", "card_names", "full_screen"])
+@pytest.mark.parametrize("name", ["capture_hints", "card_names", "full_screen", "sound"])
 def test_switching_turns_one_setting_over_and_leaves_the_rest(name: str) -> None:
     settings: Settings = Settings()
     switched: Settings = settings.switched(name)
@@ -32,4 +32,5 @@ def test_only_on_off_settings_can_be_switched() -> None:
 
 
 def test_the_options_panel_says_what_is_chosen() -> None:
-    assert options_lines(Settings(tray=TrayFinish.SILVER)) == ("Tray: Silver",)
+    assert options_lines(Settings(tray=TrayFinish.SILVER)) == ("Tray: Silver", "Sound: off")
+    assert options_lines(Settings(sound=True))[1] == "Sound: on"

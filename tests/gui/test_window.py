@@ -18,6 +18,7 @@ from basra.gui import app as window
 from basra.gui import theme
 from basra.gui.app import BOT_THINK_SECONDS, GuiApp, first_window_size
 from basra.gui.assets import Fonts
+from basra.gui.audio import CardSounds, Sound, sound_for
 from basra.gui.cards import CardRenderer
 from basra.gui.controls import ControlsPainter
 from basra.gui.layout import Layout
@@ -655,3 +656,63 @@ def test_options_open_from_the_start_screen_and_say_what_is_chosen() -> None:
     click(app, button(app, Command.BACK))
     assert app.panel is None
     assert app.in_menu
+
+
+def record_sounds(monkeypatch: pytest.MonkeyPatch, works: bool = True) -> list[Sound]:
+    """Record the sounds the window plays instead of playing them."""
+    played: list[Sound] = []
+
+    def recording(sounds: CardSounds, sound: Sound) -> bool:
+        played.append(sound)
+        return works
+
+    monkeypatch.setattr(CardSounds, "play", recording)
+    return played
+
+
+def test_with_sound_off_no_sound_plays(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    assert played == []
+
+
+def test_with_sound_on_the_deal_and_each_card_are_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app(Settings(sound=True))
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    turn = app.match.last_turn
+    assert turn is not None
+    assert played == [Sound.DEAL, sound_for(turn)]
+
+
+def test_the_sound_button_turns_sound_on_with_a_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.OPTIONS))
+    click(app, button(app, Command.SOUND))
+    assert app.settings.sound
+    assert played == [Sound.PLAY]
+    click(app, button(app, Command.SOUND))
+    assert not app.settings.sound
+    assert played == [Sound.PLAY]
+
+
+def test_a_computer_that_cannot_play_sound_turns_it_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    record_sounds(monkeypatch, works=False)
+    app: GuiApp = new_app(Settings(sound=True))
+    assert not app.settings.sound
+
+
+def test_the_next_hand_is_dealt_with_its_sound(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app(Settings(sound=True))
+    play_until(app.match, Stage.HAND_OVER, random.Random(3))
+    played.clear()
+    press(app, pygame.K_SPACE)
+    assert played == [Sound.DEAL]

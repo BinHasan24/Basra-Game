@@ -40,6 +40,8 @@ class Command(Enum):
     BACK = "Back"
     TRAY = "Tray"
     """Shows the next tray finish."""
+    SOUND = "Sound"
+    """Turns the card sounds on or off."""
 
 
 START_SCREEN_COMMANDS: tuple[Command, ...] = (Command.RULES, Command.OPTIONS, Command.QUIT)
@@ -58,7 +60,7 @@ PANEL_COMMANDS: dict[Panel, tuple[Command, ...]] = {
     Panel.RESTART: (Command.RESTART_NOW, Command.BACK),
     Panel.LEAVE: (Command.LEAVE_NOW, Command.BACK),
     Panel.RULES: (Command.BACK,),
-    Panel.OPTIONS: (Command.TRAY, Command.BACK),
+    Panel.OPTIONS: (Command.TRAY, Command.SOUND, Command.BACK),
 }
 """The buttons of each panel, in the order they are drawn."""
 OPENS: dict[Command, Panel] = {
