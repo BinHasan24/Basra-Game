@@ -10,6 +10,7 @@ basra-game/
 ├── README.md            game description, rules, how to run
 ├── PROMPTS.md           how AI was used (required by the course)
 ├── pyproject.toml       dependencies and tool settings (ruff, mypy, pytest)
+├── Setup-Windows.cmd    one double-click installation on Windows
 ├── docs/
 │   ├── ARCHITECTURE.md  this file
 │   ├── CODING_STANDARDS.md  how code is planned, written and checked
@@ -21,8 +22,10 @@ basra-game/
 │   ├── bots/            computer players (Easy, Medium, Hard) and the AI player
 │   ├── play/            match flow and words for players, without pygame
 │   ├── gui/             drawing and input, with pygame-ce
-│   ├── assets/          bundled fonts and card pictures (see docs/ASSETS.md)
+│   ├── assets/          bundled fonts, card pictures and sounds (see docs/ASSETS.md)
 │   └── console/         developer tool: play in the terminal
+├── examples/
+│   └── first_card.py    a complete external bot, for --bot-file
 ├── tools/
 │   ├── render_cards.py  makes the card pictures from their SVG sources (run by hand)
 │   └── card_sources/    those SVG sources and their licence
@@ -113,6 +116,7 @@ into a bot in one place (Factory). Bots see only a `PlayerView` and use `core` f
 | `ai_prompt.py` | The words sent to the language model: `SYSTEM_PROMPT` (the rules in short, numbers from `core.constants`) and `describe_position` (the position, with what each card would capture by `find_capture`); `parse_reply` accepts only a JSON answer naming a card from the hand |
 | `ai_client.py` | `LlmClient`, the one-method interface to a language model, and its two web clients: `AnthropicClient` (Messages API) and `OpenAiClient` (chat completions, also used by many other providers). `AiConfig` comes from environment variables (`ai_config_from`); the key is never shown. Requests use `urllib` from the standard library |
 | `ai.py` | `AiBot`: asks the model; on no answer, a timeout or an invalid card the Hard computer chooses and a warning is logged; after two failures in a row it stops asking for the rest of the game. `make_ai_bot` gives the Hard computer when no AI is set up |
+| `external.py` | `load_bot_from_file`: imports a Python file named with `--bot-file` and returns its one concrete `BasraBot` subclass, checked to be creatable without arguments; anything else raises `ExternalBotError` with the reason. Modelled on `load_bot_from_file` in the course's `durak_bot/runner.py` |
 
 How the AI player answers: `AiBot.choose_card(view)` → `describe_position` →
 `LlmClient.complete(SYSTEM_PROMPT, prompt)` → `parse_reply` → a card from the hand, or the
@@ -126,9 +130,12 @@ and Easy 88 %.
 
 | Module | Responsibility |
 |---|---|
-| `messages.py` | Every sentence the players read: card names, the capture preview (from `Capture.groups`), the last move, the cover, the hand-score cells and the winner |
-| `settings.py` | `Settings`: capture hints, card names, full screen; one frozen value the window reads |
-| `setup.py` | `GameSetup` and `SeatChoice`: names, Person, Computer (and level) or AI, points to win, settings, and the AI settings read at start-up; `make_match` builds the `Match` |
+| `messages.py` | Every sentence the players read: card names, the capture preview (from `Capture.groups`), the last move, the cover, the hand-score cells, the winner, the quick rules, the options and the lines of the History panel |
+| `settings.py` | `Settings`: capture hints, card names, full screen, the tray finish (`TrayFinish`) and sound; one frozen value the window reads |
+| `setup.py` | `GameSetup` and `SeatChoice`: names, Person, Computer (and level), External or AI, points to win, settings, the AI settings and the external bot class read at start-up; `make_match` builds the `Match` |
+| `panels.py` | `Panel` and `Command`: the panels over the game (pause, the two questions, rules, options, history) and their buttons, as enums; which buttons each screen shows, and where Back leads |
+| `clock.py` | `PausableClock`: real time that stands still while a panel is open, read by every timed thing in a match |
+| `history.py` | The scorebook: `MatchRecord`, `record_for` (a finished match and who played each seat), `MatchHistory` (save once by match id, read a page, newest first) in a per-user SQLite file; `default_history_path` |
 | `match.py` | `Match` and `Stage`: the controller of a game on one shared screen. Stages `COVER` → `TURN` → `COVER` ... → `HAND_OVER` → ... → `GAME_OVER`. Each seat is a person or a bot; a bot's turn is `BOT_TURN`, and every card a bot returns is checked (an error or a card it does not hold is logged and its first card is played). `bot_choice` asks the bot without changing the match and `play_bot_card` plays the answer, so the GUI can ask on another thread. It keeps the chosen card and the last move, and calls only `play_card` and `start_next_hand` on the engine |
 | `thinking.py` | `BotThinking`: one bot choice on a daemon worker thread, so the window keeps drawing while an AI waits for the network; a failed choice gives the first card |
 
@@ -149,14 +156,33 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 | `layout.py` | `Layout`: where every card, label and plate goes for one window size; `card_index_at` for clicks |
 | `assets.py` | `load_font`, `load_arabic_font`, `Fonts`, `load_image`: bundled files through `importlib.resources` |
 | `cards.py` | `CardRenderer`: the card pictures, each loaded once and scaled to the layout's card size; `card_file_name` |
-| `tray.py` | `TrayBackground`: the room, the lamp light and the copper tray, drawn once per window size |
+| `tray.py` | `TrayBackground`: the room, the lamp light and the tray (copper, silver, or copper with engraved stars), drawn once per window size |
 | `text.py` | `TextCache` for rendered strings; `wrap` for text in a width |
 | `table_painter.py` | `TableState` (what the screen shows) and `TablePainter` (draws it); the preview comes from `find_capture` |
 | `screens.py` | `ScreenPainter`: the hand scores and the winner, over the darkened tray |
 | `menu.py` | `StartScreen`: edits a `GameSetup`; one list of controls with their rectangles serves drawing and clicking |
 | `handover.py` | `HandoverPainter`: between turns the hands change places face down (around the tray, never over the table), then the next hand turns over in a wave |
+| `controls.py` | `ControlsPainter`: the Pause button, the start screen's buttons and the open panel; one list of buttons with their rectangles serves drawing and clicking |
+| `effects.py` | `TableEffect` and `PlayedCard`: the deal and a played card's flight to the table and on to its player's pile, with the cards it takes and a ring for a basra. Only public cards are drawn |
+| `audio.py` | `CardSounds`: the four optional sounds, each loaded once; `sound_for` chooses a played card's sound; a computer without sound reports it instead of failing |
 | `motion.py` | `Animation` (start and duration on the app's clock, progress from 0 to 1) and the easing curves; time-based, so speed does not depend on the frame rate |
-| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; it starts the hand-over movements and lets a click skip them; on a bot's turn it starts a `BotThinking` and plays its card on the main thread once the thinking time is over and the card is ready; it reads time from a clock it is given, so tests control time; painters are remade only when the window size changes |
+| `app.py` | `GuiApp`: the window and the frame loop; pointing at a card chooses it, one click plays it, each key becomes one `Match` call, and each frame draws the match's stage; full screen by default, F11 switches; it starts the hand-over movements and lets a click skip them; on a bot's turn it starts a `BotThinking` and plays its card on the main thread once the thinking time is over and the card is ready; it reads time through a `PausableClock` from a clock it is given, so tests control time; a panel takes every event while it is open; after each card it starts the card's movement and sound and saves a won match; painters are remade only when the window size changes |
+
+### Panels, the pause and the scorebook
+
+```
+click or key ──► GuiApp ──(a panel is open, or a button was hit)──► Command ──► GuiApp acts
+                   │                                                    ▲
+                   └──(otherwise)──► the start screen or the Match       │
+                                                     play.panels: which buttons, where Back leads
+```
+
+- Opening a panel pauses the `PausableClock`; closing the last one resumes it. A bot's thinking
+  time, the hand-over and the cards in flight all read that clock, so they wait together.
+- A bot may finish choosing during a pause; its card is played only by the match that asked,
+  after the pause. Restart makes a new match and forgets the old worker.
+- When a card makes a winner, `GuiApp` saves the match once under a random id made when it
+  started; a save that fails is logged and the game goes on.
 
 ## `console/`: developer tool
 
@@ -166,10 +192,12 @@ window, so text is drawn at its real pixel size and stays sharp at every window 
 
 ## `__main__.py`
 
-Reads the command line (`--names`, `--points`, `--seed`, `--console`, `--card-names`,
-`--no-hints`, `--windowed`, `--log`) and the AI settings from the environment (an incomplete
-setting is logged as a warning), configures logging once, creates one `random.Random(seed)`
-for the session, and opens the window (`GuiApp`) or, with `--console`, the text version. It
+Reads the command line (`--names`, `--points`, `--seed`, `--bot-file`, `--console`,
+`--card-names`, `--no-hints`, `--windowed`, `--log`) and the AI settings from the environment
+(an incomplete setting is logged as a warning), loads the bot file if one is given (a file
+that is not a usable bot stops the game with the reason), configures logging once, creates
+one `random.Random(seed)` for the session, and opens the window (`GuiApp`) with the player's
+scorebook or, with `--console`, the text version. It
 is the only module that prints.
 
 ## `tests/`

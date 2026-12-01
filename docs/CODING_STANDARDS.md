@@ -40,16 +40,17 @@ For the higher grades: design patterns, a thoughtful module architecture, comple
 
 ## Roadmap
 
-| # | Phase | Done when | Target |
-|---|---|---|---|
-| 1 | Core game logic (MVP) | A full game to 101 points runs in code and tests, with no GUI: deal, captures, basra, end of hand, scoring | Nov 15 |
-| 2 | GUI and Player vs Player | Two people can play a full game in the GUI; hands are hidden between turns | Nov 27 |
-| 3 | Algorithmic bots | Player vs Computer with 3 difficulty levels; `PROMPTS.md` filled in | Nov 30 |
-| 4 | AI opponent | Player vs AI works; the player chooses between computer and AI | Dec 2 |
-| 5 | Durak bot and external bots | The Durak bot passes the course runner (Nov 29); Basra can load bots from other `.py` files (Dec 3) | Dec 3 |
-| 6 | Polish | Sound, tray designs, tutorial, final docs, full review against this file (CI runs from phase 2) | Dec 9 |
+| # | Phase | Done when |
+|---|---|---|
+| 1 | Core game logic (MVP) | A full game to 101 points runs in code and tests, with no GUI: deal, captures, basra, end of hand, scoring |
+| 2 | GUI and Player vs Player | Two people can play a full game in the GUI; hands are hidden between turns |
+| 3 | Algorithmic bots | Player vs Computer with 3 difficulty levels; `PROMPTS.md` filled in |
+| 4 | AI opponent | Player vs AI works; the player chooses between computer and AI |
+| 5 | Durak bot and external bots | The Durak bot passes the course runner; Basra can load bots from other `.py` files |
+| 6 | Polish | Sound, tray designs, tutorial, final docs, full review against this file (CI runs from phase 2) |
 
-**Current phase: 2.** (Updated when a phase is done.) Final submission: December 10.
+**Current phase: 5.** External bots are done; the Durak bot is next. Phases 1 to 4 and part
+of phase 6 (sound, tray designs, movement, CI) are done. Final submission: December 10.
 
 ## Architecture
 

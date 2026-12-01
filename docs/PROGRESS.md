@@ -79,7 +79,7 @@ fonts and the cards are prepared.
 
 ### Known limitations
 
-- No animation yet for a played card: it jumps to its place (planned after phase 4).
+- At this milestone a played card jumped to its place; the release adds its movement.
 - Run on Windows by hand (24 Nov); macOS only through CI, once the branch is pushed.
 
 ### Be ready to explain
@@ -114,7 +114,7 @@ games each, seats swapped: Medium beat Easy 80 %, Hard beat Medium 70 % and Easy
 - How `HardBot` estimates the opponent's best reply from the cards it has not seen.
 - Why `Match` checks a bot's card, and what happens when a bot raises an error.
 
-## Phase 4: AI opponent (code done, not yet tried with a real provider)
+## Phase 4: AI opponent
 
 ### What was done
 
@@ -135,7 +135,8 @@ provider on this computer, which answered after 1.5 s each time: 4 requests, 4 A
 
 ### Known limitations
 
-- Not yet run against a real provider: the provider and the key are still to be chosen.
+- Tried afterwards on Windows with a real provider: GigaChat 3.5 on Cloud.ru, whose log
+  showed five accepted AI moves (README.md, "Player vs AI", has the settings).
 - The model's reason is only written to the log (`--log DEBUG`), not shown on screen.
 
 ### Be ready to explain
@@ -144,3 +145,45 @@ provider on this computer, which answered after 1.5 s each time: 4 requests, 4 A
 - Why the model is told each card's capture instead of working it out.
 - Why the bot runs on a worker thread, and why no locks are needed.
 - Where the key is read, and why it can never reach the log, the screen or Git.
+
+## Release: external bots (phase 5) and polish (phase 6)
+
+### What was done
+
+- **External bots** (`bots/external.py`, `examples/first_card.py`): `--bot-file` loads someone
+  else's `BasraBot`, offered as External on the start screen (DECISIONS.md, entry 26).
+- **Pause** (`play/panels.py`, `play/clock.py`, `gui/controls.py`): Pause or P stops the game
+  clock; Resume, Restart and Main menu (both asked first), How to play, Options, Quit
+  (entries 27 and 28).
+- **History** (`play/history.py`): finished matches saved once in a per-user SQLite file and
+  paged on the start screen (entry 29).
+- **Movement** (`gui/effects.py`): the deal, and each played card flying to the table and on to
+  its player's pile with what it takes; a ring for a basra (entry 30).
+- **Options**: three tray finishes (`gui/tray.py`) and optional sounds (`gui/audio.py`,
+  entry 31).
+- **AI log**: `--log DEBUG` also shows how long the model took for each card.
+- `Setup-Windows.cmd` installs the game with one double-click.
+
+### Checks
+
+All four checks pass on Python 3.14.6 (30 Nov): 1,290 tests, 99 % coverage, 100 % for each new
+module except `bots/external.py` (95 %). Every commit of the release passes them on its own.
+The same scenes drawn by the first version of these features and by this one are identical,
+pixel for pixel (36 pictures), and a scorebook written by the first version is read unchanged.
+
+### Known limitations
+
+- The Durak tournament bot is not written yet: it is the rest of phase 5.
+- Options last until the game is closed; they are not saved.
+- How to play is a short rules panel, not an interactive tutorial.
+- Matches played in the terminal (`--console`) are not saved to the scorebook.
+
+### Be ready to explain
+
+- Why a loaded bot is a class and not an instance, and why only `--bot-file` loads one.
+- How one `PausableClock` stops the thinking time and every movement together, and why an
+  answer that arrives during a pause cannot play into a restarted match.
+- Why panels and buttons are enums, and how one list of rectangles serves drawing and clicking.
+- How a match is saved once (its id and `INSERT OR IGNORE`), and why the tests never touch the
+  player's scorebook (the path is passed in).
+- Why no movement can show a card of a hand, and the test that proves it.

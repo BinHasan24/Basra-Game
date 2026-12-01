@@ -1,7 +1,7 @@
 """Entry point: ``python -m basra`` opens the game window on its start screen.
 
 The options fill in the start screen. ``--console`` plays in the terminal instead, the
-developer tool from phase 1.
+developer tool from phase 1. ``--bot-file`` loads someone else's bot as an opponent.
 """
 
 from __future__ import annotations
@@ -12,14 +12,18 @@ import os
 import random
 from collections.abc import Mapping
 from dataclasses import replace
+from pathlib import Path
 
 import pygame
 
 from basra.bots.ai_client import AiConfig, AiSetupError, ai_config_from
+from basra.bots.base import BasraBot
+from basra.bots.external import ExternalBotError, load_bot_from_file
 from basra.console import ConsoleApp
 from basra.core.constants import WINNING_SCORE
 from basra.core.game import BasraGame
 from basra.gui.app import GuiApp
+from basra.play.history import MatchHistory, default_history_path
 from basra.play.settings import Settings
 from basra.play.setup import GameSetup
 
@@ -43,6 +47,12 @@ def parse_arguments() -> argparse.Namespace:
         "--points", type=int, default=WINNING_SCORE, help="points to win (default 101)"
     )
     parser.add_argument("--seed", type=int, default=None, help="seed for reproducible deals")
+    parser.add_argument(
+        "--bot-file",
+        type=Path,
+        default=None,
+        help="a trusted .py file with a BasraBot subclass, offered as External on the start screen",
+    )
     parser.add_argument("--console", action="store_true", help="play in the terminal instead")
     parser.add_argument(
         "--card-names",
@@ -75,6 +85,26 @@ def read_ai_settings(env: Mapping[str, str]) -> AiConfig | None:
         return None
 
 
+def read_bot_file(path: Path | None) -> type[BasraBot] | None:
+    """Load the bot file named on the command line, or stop with a message saying why not.
+
+    Args:
+        path: The file given with ``--bot-file``, or ``None``.
+
+    Returns:
+        The bot class, or ``None`` if no file was given.
+
+    Raises:
+        SystemExit: If the file cannot be used as a bot; the game does not start.
+    """
+    if path is None:
+        return None
+    try:
+        return load_bot_from_file(path)
+    except ExternalBotError as error:
+        raise SystemExit(f"Could not load the bot: {error}") from None
+
+
 def setup_from(args: argparse.Namespace, env: Mapping[str, str]) -> GameSetup:
     """Fill in the start screen from the command line and the environment.
 
@@ -85,9 +115,9 @@ def setup_from(args: argparse.Namespace, env: Mapping[str, str]) -> GameSetup:
     Returns:
         The choices the start screen opens with.
     """
-    setup: GameSetup = replace(GameSetup(), ai=read_ai_settings(env)).with_winning_score(
-        args.points
-    )
+    setup: GameSetup = replace(
+        GameSetup(), ai=read_ai_settings(env), external=read_bot_file(args.bot_file)
+    ).with_winning_score(args.points)
     if args.names:
         for seat, name in enumerate(args.names):
             setup = setup.with_seat(seat, replace(setup.seats[seat], name=name))
@@ -114,8 +144,13 @@ def main() -> None:
         except STOP_EXCEPTIONS:
             print("\nGame stopped.")
         return
+    history: MatchHistory = MatchHistory(default_history_path(os.environ, Path.home()))
     try:
-        GuiApp(lambda chosen: chosen.make_match(rng), setup_from(args, os.environ)).run()
+        GuiApp(
+            lambda chosen: chosen.make_match(rng),
+            setup_from(args, os.environ),
+            history=history,
+        ).run()
     except KeyboardInterrupt:
         print("\nGame stopped.")
     finally:

@@ -10,6 +10,7 @@ from basra.gui.assets import REGULAR, load_font
 from basra.gui.layout import Layout
 from basra.gui.text import TextCache, wrap
 from basra.gui.tray import TrayBackground, radial_disc
+from basra.play.settings import TrayFinish
 from helpers import SCREEN_SIZES
 
 
@@ -62,3 +63,38 @@ def test_the_tray_fills_the_window_with_copper_at_the_centre(size: tuple[int, in
 def test_the_tray_is_drawn_once_and_kept() -> None:
     tray: TrayBackground = TrayBackground(Layout(800, 450))
     assert tray.surface() is tray.surface()
+
+
+def centre_colour(finish: TrayFinish) -> tuple[int, int, int]:
+    layout: Layout = Layout(800, 450)
+    red, green, blue, _ = (
+        TrayBackground(layout, finish).surface().get_at(layout.point(*theme.TRAY_CENTRE))
+    )
+    return red, green, blue
+
+
+def test_the_silver_tray_is_grey_where_the_copper_one_is_warm() -> None:
+    red, green, blue = centre_colour(TrayFinish.SILVER)
+    assert abs(red - green) < 20  # grey, not copper
+    assert blue >= green - 10
+    assert centre_colour(TrayFinish.COPPER) != (red, green, blue)
+
+
+def test_the_engraved_tray_adds_brass_stars_near_the_edge() -> None:
+    layout: Layout = Layout(1600, 900)
+    plain: pygame.Surface = TrayBackground(layout).surface()
+    engraved: pygame.Surface = TrayBackground(layout, TrayFinish.ENGRAVED).surface()
+    centre: tuple[int, int] = layout.point(*theme.TRAY_CENTRE)
+    star: tuple[int, int] = (
+        centre[0] + round(layout.px(theme.TRAY_RADIUS) * theme.ENGRAVED_RING),
+        centre[1],
+    )
+    star_box: pygame.Rect = pygame.Rect(0, 0, 20, 20)
+    star_box.center = star
+    differs: int = sum(
+        plain.get_at((x, y)) != engraved.get_at((x, y))
+        for x in range(star_box.left, star_box.right)
+        for y in range(star_box.top, star_box.bottom)
+    )
+    assert differs > 0
+    assert plain.get_at(centre) == engraved.get_at(centre)  # the middle is the same copper

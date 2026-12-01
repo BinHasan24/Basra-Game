@@ -5,23 +5,34 @@ from __future__ import annotations
 import random
 import threading
 import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pygame
 import pytest
 
 from basra.bots.base import BasraBot
 from basra.bots.medium import MediumBot
+from basra.core.capture import find_capture
 from basra.core.cards import Card
 from basra.core.game import BasraGame
 from basra.core.view import PlayerView
 from basra.gui import app as window
 from basra.gui import theme
-from basra.gui.app import GuiApp, first_window_size
+from basra.gui.app import BOT_THINK_SECONDS, GuiApp, first_window_size
+from basra.gui.assets import Fonts
+from basra.gui.audio import CardSounds, Sound, sound_for
 from basra.gui.cards import CardRenderer
+from basra.gui.controls import ControlsPainter
+from basra.gui.effects import FLIGHT_SECONDS
 from basra.gui.layout import Layout
+from basra.gui.table_painter import TablePainter, TableState
+from basra.play.history import HISTORY_PAGE_SIZE, MatchHistory, MatchRecord
 from basra.play.match import Match, Stage
-from basra.play.settings import Settings
-from basra.play.setup import GameSetup
+from basra.play.messages import EMPTY_HISTORY
+from basra.play.panels import Command, Panel, commands_for
+from basra.play.settings import Settings, TrayFinish
+from basra.play.setup import GameSetup, SeatChoice, SeatKind
 from helpers import new_match, play_until
 
 SIZE: tuple[int, int] = (1600, 900)
@@ -314,6 +325,9 @@ def test_after_a_card_is_played_the_hands_change_places(monkeypatch: pytest.Monk
     arriving = set(app.match.view.hand)
     seen: set[Card] = faces_drawn_while(monkeypatch, app, clock)  # the swap and after it
     assert not app.is_moving
+    played = app.match.last_turn
+    assert played is not None
+    leaving.remove(played.capture.card)  # played, so public: it flies face up to the table
     assert not seen & (leaving | arriving), "a hand was shown face up between turns"
 
 
@@ -467,3 +481,390 @@ def test_the_window_keeps_drawing_and_listening_while_a_slow_bot_answers(
     monkeypatch.setattr(window, "BOT_ANSWER_WAIT", LONG_WAIT)
     app.update()
     assert stage(app) is Stage.TURN
+
+
+# --- Panels over the game -----------------------------------------------------
+
+
+def button(app: GuiApp, command: Command) -> tuple[int, int]:
+    """The centre of a button on the screen now."""
+    layout: Layout = Layout(*SIZE)
+    painter: ControlsPainter = ControlsPainter(layout, Fonts.for_layout(layout))
+    return painter.buttons(app.panel, app.in_menu)[command].center
+
+
+def test_p_and_the_pause_button_both_pause_and_escape_resumes() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    assert app.panel is Panel.PAUSED
+    press(app, pygame.K_ESCAPE)
+    assert app.panel is None
+    click(app, button(app, Command.PAUSE))
+    assert app.panel is Panel.PAUSED
+    click(app, button(app, Command.RESUME))
+    assert app.panel is None
+
+
+def test_while_paused_the_table_takes_no_clicks_or_keys() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_p)
+    click(app, hand_card_centre(app, 0))
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    point(app, hand_card_centre(app, 1))
+    assert app.match.last_move is None
+    assert app.match.selected is None
+    assert app.panel is Panel.PAUSED
+
+
+@pytest.mark.usefixtures("patient_window")
+def test_the_computer_waits_while_the_game_is_paused() -> None:
+    clock: FakeClock = FakeClock()
+    app: GuiApp = bot_app(clock, bot_seat=1)
+    app.update()
+    press(app, pygame.K_p)
+    clock.wait(60)
+    app.update()
+    assert stage(app) is Stage.BOT_TURN
+    press(app, pygame.K_ESCAPE)
+    app.update()
+    assert stage(app) is Stage.BOT_TURN  # its thinking time stood still during the pause
+    clock.wait(BOT_THINK_SECONDS + 0.1)
+    app.update()
+    assert stage(app) is Stage.TURN
+
+
+def test_a_movement_stands_still_while_paused() -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    assert app.is_moving
+    press(app, pygame.K_p)
+    clock.wait()
+    assert app.is_moving
+    press(app, pygame.K_ESCAPE)
+    clock.wait()
+    assert not app.is_moving
+
+
+def test_restart_asks_first_and_back_returns_to_the_pause_panel() -> None:
+    app: GuiApp = new_app()
+    old: Match = app.match
+    press(app, pygame.K_p)
+    click(app, button(app, Command.RESTART))
+    assert app.panel is Panel.RESTART
+    click(app, button(app, Command.BACK))
+    assert app.panel is Panel.PAUSED
+    assert app.match is old
+    click(app, button(app, Command.RESTART))
+    click(app, button(app, Command.RESTART_NOW))
+    assert app.panel is None
+    assert app.match is not old
+
+
+def test_main_menu_asks_first_then_leaves_the_match() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.MAIN_MENU))
+    assert app.panel is Panel.LEAVE
+    click(app, button(app, Command.LEAVE_NOW))
+    assert app.in_menu
+    assert app.panel is None
+
+
+def test_the_rules_open_from_the_start_screen_and_from_the_pause_panel() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.RULES))
+    assert app.panel is Panel.RULES
+    app.draw(pygame.Surface(SIZE))
+    press(app, pygame.K_ESCAPE)
+    assert app.panel is None
+    assert app.in_menu
+    app.start_game()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.RULES))
+    click(app, button(app, Command.BACK))
+    assert app.panel is Panel.PAUSED
+
+
+def test_quit_closes_the_window_from_the_start_screen_and_from_a_match() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.QUIT))
+    assert not app.running
+    playing: GuiApp = new_app()
+    press(playing, pygame.K_p)
+    click(playing, button(playing, Command.QUIT))
+    assert not playing.running
+
+
+def test_p_on_the_start_screen_does_not_pause() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    press(app, pygame.K_p)
+    assert app.panel is None
+
+
+def test_a_bot_that_answers_during_the_pause_never_plays_into_the_restarted_match() -> None:
+    clock: FakeClock = FakeClock()
+    bot: WaitingBot = WaitingBot()
+    app: GuiApp = bot_app(clock, bot_seat=1, bot=bot)
+    app.update()  # the bot starts choosing on its worker thread
+    press(app, pygame.K_p)
+    bot.may_answer.set()  # it answers while the game is paused
+    clock.wait()
+    app.update()
+    assert app.match.last_move is None
+    old: Match = app.match
+    click(app, button(app, Command.RESTART))
+    click(app, button(app, Command.RESTART_NOW))
+    assert app.match is not old
+    app.update()
+    assert app.match.last_move is None
+
+
+def test_every_panel_is_drawn_over_the_game() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    for command in (Command.RESTART, Command.BACK, Command.MAIN_MENU, Command.BACK, Command.RULES):
+        click(app, button(app, command))
+        surface: pygame.Surface = pygame.Surface(SIZE)
+        app.draw(surface)
+        first: Command = commands_for(app.panel, in_menu=False)[0]
+        x, y = button(app, first)
+        assert surface.get_at((x, y - 20))[:3] == theme.FIELD  # above the label
+
+
+def test_options_change_the_tray_for_this_game_and_the_next() -> None:
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.OPTIONS))
+    assert app.panel is Panel.OPTIONS
+    centre: tuple[int, int] = Layout(*SIZE).point(*theme.TRAY_CENTRE)
+    click(app, button(app, Command.TRAY))
+    assert app.settings.tray is TrayFinish.SILVER
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.BACK))
+    press(app, pygame.K_ESCAPE)
+    surface: pygame.Surface = pygame.Surface(SIZE)
+    app.draw(surface)
+    red, green, _, _ = surface.get_at(centre)
+    assert abs(red - green) < 20  # silver now, not copper
+    app.start_game()
+    assert app.settings.tray is TrayFinish.SILVER
+
+
+def test_options_open_from_the_start_screen_and_say_what_is_chosen() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.OPTIONS))
+    for _ in range(2):
+        click(app, button(app, Command.TRAY))
+        app.draw(pygame.Surface(SIZE))  # a frame between the clicks, as in the real window
+    assert app.settings.tray is TrayFinish.ENGRAVED
+    click(app, button(app, Command.BACK))
+    assert app.panel is None
+    assert app.in_menu
+
+
+def record_sounds(monkeypatch: pytest.MonkeyPatch, works: bool = True) -> list[Sound]:
+    """Record the sounds the window plays instead of playing them."""
+    played: list[Sound] = []
+
+    def recording(sounds: CardSounds, sound: Sound) -> bool:
+        played.append(sound)
+        return works
+
+    monkeypatch.setattr(CardSounds, "play", recording)
+    return played
+
+
+def test_with_sound_off_no_sound_plays(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app()
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    assert played == []
+
+
+def test_with_sound_on_the_deal_and_each_card_are_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app(Settings(sound=True))
+    press(app, pygame.K_SPACE)
+    press(app, pygame.K_1)
+    press(app, pygame.K_RETURN)
+    turn = app.match.last_turn
+    assert turn is not None
+    assert played == [Sound.DEAL, sound_for(turn)]
+
+
+def test_the_sound_button_turns_sound_on_with_a_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.OPTIONS))
+    click(app, button(app, Command.SOUND))
+    assert app.settings.sound
+    assert played == [Sound.PLAY]
+    click(app, button(app, Command.SOUND))
+    assert not app.settings.sound
+    assert played == [Sound.PLAY]
+
+
+def test_a_computer_that_cannot_play_sound_turns_it_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    record_sounds(monkeypatch, works=False)
+    app: GuiApp = new_app(Settings(sound=True))
+    assert not app.settings.sound
+
+
+def test_the_next_hand_is_dealt_with_its_sound(monkeypatch: pytest.MonkeyPatch) -> None:
+    played: list[Sound] = record_sounds(monkeypatch)
+    app: GuiApp = new_app(Settings(sound=True))
+    play_until(app.match, Stage.HAND_OVER, random.Random(3))
+    played.clear()
+    press(app, pygame.K_SPACE)
+    assert played == [Sound.DEAL]
+
+
+def finish_match(app: GuiApp, clock: FakeClock) -> None:
+    """Let two computers play the app's match to its end, as the window would."""
+    for _ in range(3000):
+        if app.match.stage is Stage.GAME_OVER:
+            return
+        app.update()
+        clock.wait()
+        if app.match.stage is Stage.HAND_OVER:
+            press(app, pygame.K_RETURN)
+    raise AssertionError("the match did not end")
+
+
+def computers_app(clock: FakeClock, history: MatchHistory | None) -> GuiApp:
+    """Two computers playing to 1 point, so a match ends after one hand."""
+    setup: GameSetup = GameSetup(winning_score=1, seats=(SeatChoice(kind=SeatKind.COMPUTER),) * 2)
+    app: GuiApp = GuiApp(lambda chosen: chosen.make_match(random.Random(9)), setup, clock, history)
+    app.start_game()
+    app.draw(pygame.Surface(SIZE))
+    return app
+
+
+@pytest.mark.usefixtures("patient_window")
+def test_a_finished_match_is_saved_once_and_a_restarted_one_never(tmp_path: Path) -> None:
+    history: MatchHistory = MatchHistory(tmp_path / "matches.sqlite3")
+    clock: FakeClock = FakeClock()
+    app: GuiApp = computers_app(clock, history)
+    finish_match(app, clock)
+    app.update()
+    app.draw(pygame.Surface(SIZE))
+    (saved,) = history.page(0)
+    assert saved.winner == app.match.winner_name
+    assert saved.kinds == ("Medium", "Medium")
+    app.start_game()  # a new match, left before it ends
+    press(app, pygame.K_p)
+    click(app, button(app, Command.RESTART))
+    click(app, button(app, Command.RESTART_NOW))
+    assert len(history.page(0)) == 1
+
+
+@pytest.mark.usefixtures("patient_window")
+def test_a_scorebook_that_cannot_be_written_is_logged_and_the_game_goes_on(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocker: Path = tmp_path / "file"
+    blocker.write_text("not a folder", encoding="utf-8")
+    clock: FakeClock = FakeClock()
+    app: GuiApp = computers_app(clock, MatchHistory(blocker / "matches.sqlite3"))
+    finish_match(app, clock)
+    assert "Could not save this match" in caplog.text
+
+
+def history_lines(app: GuiApp) -> tuple[str, ...]:
+    return app._panel_lines()
+
+
+def test_the_history_panel_pages_through_the_scorebook(tmp_path: Path) -> None:
+    history: MatchHistory = MatchHistory(tmp_path / "matches.sqlite3")
+    when: datetime = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+    for minute in range(HISTORY_PAGE_SIZE + 1):
+        record: MatchRecord = MatchRecord(
+            when + timedelta(minutes=minute), ("A", "B"), ("Person", "Easy"), (5, 1), "A", 5
+        )
+        history.save(str(minute), record)
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock(), history)
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.HISTORY))
+    assert app.panel is Panel.HISTORY
+    assert len(app.panel_lines) == HISTORY_PAGE_SIZE
+    assert app.panel_lines[0].startswith("2026-11-30 09:06")
+    click(app, button(app, Command.OLDER))
+    assert app.panel_lines == ("2026-11-30 09:00   A (Person)  5 - 1  B (Easy)   Winner: A",)
+    click(app, button(app, Command.OLDER))  # nothing older: the last page stays
+    assert len(app.panel_lines) == 1
+    click(app, button(app, Command.NEWER))
+    click(app, button(app, Command.NEWER))  # nothing newer: still the first page
+    assert len(app.panel_lines) == HISTORY_PAGE_SIZE
+    app.draw(pygame.Surface(SIZE))
+
+
+def test_without_a_scorebook_the_history_panel_says_none_is_finished_yet() -> None:
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock())
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.HISTORY))
+    assert app.panel_lines == (EMPTY_HISTORY,)
+
+
+def test_a_scorebook_that_cannot_be_read_says_so_on_the_panel(tmp_path: Path) -> None:
+    broken: Path = tmp_path / "matches.sqlite3"
+    broken.write_text("this is not a database", encoding="utf-8")
+    app: GuiApp = GuiApp(lambda _: new_match(26), None, RushingClock(), MatchHistory(broken))
+    app.draw(pygame.Surface(SIZE))
+    click(app, button(app, Command.HISTORY))
+    assert app.panel_lines[0].startswith("Cannot open scorebook:")
+
+
+def tables_drawn(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Card, ...]]:
+    """Record the table cards of every playing screen drawn from now on."""
+    tables: list[tuple[Card, ...]] = []
+    real_draw = TablePainter.draw
+
+    def recording(painter: TablePainter, surface: pygame.Surface, state: TableState) -> None:
+        tables.append(state.view.table_cards)
+        real_draw(painter, surface, state)
+
+    monkeypatch.setattr(TablePainter, "draw", recording)
+    return tables
+
+
+def test_while_a_played_card_flies_the_table_waits_for_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    app, clock = app_with_clock()
+    press(app, pygame.K_SPACE)
+    clock.wait()
+    table: tuple[Card, ...] = app.match.view.table_cards
+    position: int = next(
+        index
+        for index, card in enumerate(app.match.view.hand)
+        if len(find_capture(card, table).captured) < len(table)  # something stays on the table
+    )
+    press(app, pygame.K_1 + position)
+    press(app, pygame.K_RETURN)
+    tables: list[tuple[Card, ...]] = tables_drawn(monkeypatch)
+    app.draw(pygame.Surface(SIZE))
+    assert tables[-1] == ()  # the effect draws the table as it was, under the flying card
+    press(app, pygame.K_p)
+    clock.wait()  # paused: the card is still in the air
+    press(app, pygame.K_ESCAPE)
+    app.draw(pygame.Surface(SIZE))
+    assert tables[-1] == ()
+    clock.wait(FLIGHT_SECONDS)
+    app.draw(pygame.Surface(SIZE))
+    assert tables[-1] == app.match.view.table_cards != ()
+
+
+def test_leaving_a_match_stops_its_moving_cards() -> None:
+    app, _ = app_with_clock()
+    press(app, pygame.K_p)
+    click(app, button(app, Command.MAIN_MENU))
+    click(app, button(app, Command.LEAVE_NOW))
+    app.draw(pygame.Surface(SIZE))
+    assert app.in_menu

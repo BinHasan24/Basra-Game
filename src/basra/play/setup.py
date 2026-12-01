@@ -2,7 +2,8 @@
 
 The start screen edits a ``GameSetup``; "Start game" turns it into a ``Match`` with the
 right names, bots and points to win. The AI settings come from environment variables
-(``bots.ai_client``) and are read once, by the entry point, into ``GameSetup.ai``.
+(``bots.ai_client``) and are read once, by the entry point, into ``GameSetup.ai``; a bot
+file named with ``--bot-file`` is loaded once into ``GameSetup.external`` the same way.
 Keeping the choices in plain frozen values means they are tested without a window and the
 screen holds no game logic.
 """
@@ -26,6 +27,8 @@ NAME_LENGTH: int = 16
 """Longest name a player may type; longer names would not fit on the score plates."""
 WINNING_CHOICES: tuple[int, ...] = (51, WINNING_SCORE, 151, 201)
 """Points to win offered with one click; any other number from 1 to 1,000 can be typed."""
+EXTERNAL_NAME: str = "Guest bot"
+"""The default name of a seat played by an external bot."""
 
 
 class SeatKind(Enum):
@@ -33,6 +36,8 @@ class SeatKind(Enum):
 
     PERSON = "Person"
     COMPUTER = "Computer"
+    EXTERNAL = "External"
+    """A bot from a Python file the player named with ``--bot-file`` (``bots.external``)."""
     AI = "AI"
     """A language model chooses the cards (``bots.ai``)."""
 
@@ -43,7 +48,7 @@ class SeatChoice:
 
     Attributes:
         name: The name typed, possibly empty.
-        kind: A person, the computer, or the AI.
+        kind: A person, the computer, an external bot, or the AI.
         level: How strong the computer plays, if it is the computer.
     """
 
@@ -58,13 +63,16 @@ class SeatChoice:
             seat: 0 or 1, for the default "Player 1" or "Player 2".
 
         Returns:
-            The trimmed name, "Player N" for a person, "<Level> computer", or "AI player".
+            The trimmed name, "Player N" for a person, "<Level> computer", "Guest bot" for
+            an external bot, or "AI player".
         """
         typed: str = self.name.strip()[:NAME_LENGTH]
         if typed:
             return typed
         if self.kind is SeatKind.COMPUTER:
             return f"{self.level.value} computer"
+        if self.kind is SeatKind.EXTERNAL:
+            return EXTERNAL_NAME
         if self.kind is SeatKind.AI:
             return AI_NAME
         return f"Player {seat + 1}"
@@ -84,12 +92,16 @@ class GameSetup:
         settings: How the game is shown.
         ai: Where the AI player asks, or ``None`` if no AI is set up on this computer;
             an AI seat is then played by the hard computer.
+        external: The bot class loaded with ``--bot-file``, or ``None``. Without one the
+            start screen offers no External seat, and an External seat set up in code is
+            played by the hard computer.
     """
 
     seats: tuple[SeatChoice, SeatChoice] = field(default_factory=_default_seats)
     winning_score: int = WINNING_SCORE
     settings: Settings = field(default_factory=Settings)
     ai: AiConfig | None = None
+    external: type[BasraBot] | None = None
 
     def with_seat(self, seat: int, choice: SeatChoice) -> GameSetup:
         """Return a copy with one seat changed.
@@ -136,6 +148,8 @@ class GameSetup:
         """The bot that plays a seat, or ``None`` for a person."""
         if choice.kind is SeatKind.COMPUTER:
             return make_bot(choice.level, rng)
+        if choice.kind is SeatKind.EXTERNAL:
+            return self.external() if self.external is not None else make_bot(Level.HARD, rng)
         if choice.kind is SeatKind.AI:
             return make_ai_bot(self.ai, self.winning_score)
         return None

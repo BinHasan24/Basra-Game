@@ -26,6 +26,9 @@ COPPER_LIGHT: Color = (167, 100, 58)
 out: card against tray went from 3.45:1 to 4.36:1 (docs/DECISIONS.md, decision 16)."""
 COPPER_DARK: Color = (95, 49, 27)
 COPPER_LINE: Color = (128, 70, 37)
+SILVER_LIGHT: Color = (161, 169, 172)
+SILVER_DARK: Color = (63, 72, 77)
+"""The silver tray's gradient, in place of the copper's (Options, "Tray")."""
 BRASS: Color = (226, 178, 98)
 TEXT: Color = (240, 220, 190)
 TEXT_QUIET: Color = (170, 140, 110)
@@ -85,6 +88,14 @@ TRAY_TEXTURE_SEED: int = 7
 """Seed for the hammer marks, so the tray looks the same every time."""
 GRADIENT_STEPS: int = 96
 """Rings used to draw a smooth radial gradient."""
+ENGRAVED_STARS: int = 32
+"""Stars engraved around the edge of the "Engraved" tray."""
+ENGRAVED_RING: float = 0.92
+"""Where the stars sit, as a share of the tray's radius."""
+STAR_TIPS: int = 8
+STAR_OUTER: int = 7
+STAR_INNER: int = 4
+"""Each star's tips and the corners between them lie at these distances from its centre."""
 
 # --- Places on the canvas ---------------------------------------------------
 
@@ -162,6 +173,58 @@ MENU_TOGGLES_TOP: int = 28
 MENU_TOGGLE_STEP: int = 70
 MENU_TOGGLE_WIDTH: int = 64
 MENU_TOGGLE_HEIGHT: int = 34
+
+# --- Cards moving on the table (gui/effects.py) ------------------------------
+
+DECK_POINT: tuple[int, int] = (1310, 390)
+"""Where dealt cards come from: the deck, right of the tray."""
+DEAL_LEFT: int = 590
+DEAL_STEP: int = 130
+DEAL_TOP: int = 115
+DEAL_BOTTOM: int = 730
+"""Where dealt cards go: pairs of places from ``DEAL_LEFT``, ``DEAL_STEP`` apart, each
+pair one up to the opponent's side and one down to the hand."""
+DEAL_CARD_SCALE: float = 0.5
+"""Dealt cards fly at half size, face down."""
+PILE_TOP: tuple[int, int] = (1330, 125)
+PILE_BOTTOM: tuple[int, int] = (1330, 700)
+"""Where a capture goes: the pile of the player at the top or at the bottom."""
+RIPPLE_START: int = 90
+RIPPLE_GROWTH: int = 200
+RIPPLE_WIDTH: int = 3
+"""The brass ring that spreads from the tray's centre after a basra."""
+
+# --- Panels over the game and their buttons ----------------------------------
+
+CONTROL_PANEL: tuple[int, int, int, int] = (120, 100, 1360, 660)
+"""The panel that covers the game while it is paused: left, top, width, height."""
+CONTROL_PANEL_RADIUS: int = 16
+CONTROL_EDGE: int = 2
+"""Width of the edge around the panel and its buttons."""
+CONTROL_TEXT_LEFT: int = 170
+CONTROL_TITLE_TOP: int = 144
+CONTROL_LINES_TOP: int = 240
+CONTROL_LINE_STEP: int = 51
+CONTROL_TEXT_WIDTH: int = 1240
+"""A longer line is shrunk to this width rather than cut."""
+CONTROL_BUTTON_RADIUS: int = 8
+PAUSE_BUTTON: tuple[int, int, int, int] = (36, 425, 142, 48)
+"""The Pause button on the left of the table during a match."""
+MENU_BUTTONS_LEFT: int = 150
+MENU_BUTTONS_TOP: int = 805
+MENU_BUTTON_STEP: int = 205
+MENU_BUTTON_SIZE: tuple[int, int] = (190, 50)
+"""The buttons along the bottom of the start screen, left to right."""
+PAUSED_BUTTONS_LEFT: int = 610
+PAUSED_BUTTONS_TOP: int = 245
+PAUSED_BUTTON_STEP: int = 70
+PAUSED_BUTTON_SIZE: tuple[int, int] = (380, 53)
+"""The pause panel's buttons, one under another."""
+PANEL_BUTTONS_CENTRE: int = 800
+PANEL_BUTTONS_TOP: int = 640
+PANEL_BUTTON_STEP: int = 230
+PANEL_BUTTON_SIZE: tuple[int, int] = (210, 55)
+"""The other panels' buttons, in a row centred under the text."""
 
 # --- Type scale (design units) ----------------------------------------------
 

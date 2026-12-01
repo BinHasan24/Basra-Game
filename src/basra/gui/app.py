@@ -6,23 +6,39 @@ event becomes one call on the match, and each frame draws the match's current st
 
 The painters are made again only when the window changes size, because they keep pictures
 (the tray, the cards, rendered text) made for one size.
+
+A panel (``play.panels``) can cover the game: the pause panel, a question before leaving a
+match, the rules, the options, the history. While one is open it takes every click and key,
+and the game clock (``play.clock``) stands still, so a bot's thinking time and every
+movement wait for it.
+
+A match is saved to the scorebook (``play.history``) once, as soon as its winner is known.
+Each deal and each played card moves across the table (``gui.effects``).
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import datetime
 from enum import Enum, auto
+from uuid import uuid4
 
 import pygame
 
 from basra.core.cards import Card
 from basra.core.constants import CARDS_PER_DEAL
+from basra.core.game import TurnResult
+from basra.core.view import PlayerView
 from basra.gui import theme
 from basra.gui.assets import Fonts
+from basra.gui.audio import CardSounds, Sound, sound_for
+from basra.gui.controls import ControlsPainter
+from basra.gui.effects import PlayedCard, TableEffect
 from basra.gui.handover import HandoverPainter, flip_duration, swap_duration
 from basra.gui.layout import Layout, Point, card_index_at
 from basra.gui.menu import StartScreen
@@ -30,9 +46,21 @@ from basra.gui.motion import Animation
 from basra.gui.screens import ScreenPainter
 from basra.gui.table_painter import HandShown, TablePainter, TableState
 from basra.gui.tray import TrayBackground
+from basra.play.clock import PausableClock
+from basra.play.history import MatchHistory, record_for
 from basra.play.match import Match, Stage
-from basra.play.messages import reveal_line, thinking_line
-from basra.play.settings import Settings
+from basra.play.messages import (
+    DISCARD_NOTE,
+    EMPTY_HISTORY,
+    QUICK_RULES,
+    history_error_line,
+    history_line,
+    options_lines,
+    reveal_line,
+    thinking_line,
+)
+from basra.play.panels import OPENS, Command, Panel, panel_after_back
+from basra.play.settings import Settings, TrayFinish
 from basra.play.setup import GameSetup
 from basra.play.thinking import BotThinking
 
@@ -82,12 +110,13 @@ class _Painters:
     table: TablePainter
     screens: ScreenPainter
     handover: HandoverPainter
+    controls: ControlsPainter
     menu: StartScreen
 
     @classmethod
-    def for_size(cls, size: tuple[int, int]) -> _Painters:
+    def for_size(cls, size: tuple[int, int], finish: TrayFinish) -> _Painters:
         layout: Layout = Layout(*size)
-        tray: TrayBackground = TrayBackground(layout)
+        tray: TrayBackground = TrayBackground(layout, finish)
         fonts: Fonts = Fonts.for_layout(layout)
         table: TablePainter = TablePainter(layout, tray, fonts)
         return cls(
@@ -95,6 +124,7 @@ class _Painters:
             table,
             ScreenPainter(layout, tray, fonts),
             HandoverPainter(layout, table.cards),
+            ControlsPainter(layout, fonts),
             StartScreen(layout, tray, fonts),
         )
 
@@ -134,7 +164,10 @@ class GuiApp:
     Args:
         make_match: Makes a match from the choices on the start screen.
         setup: The choices the start screen opens with.
-        clock: Returns the time in seconds; tests pass a clock they control.
+        clock: Returns the real time in seconds; tests pass a clock they control. The game
+            reads it through a ``PausableClock``, which stands still while a panel is open.
+        history: The scorebook finished matches are saved to, or ``None`` to save nothing,
+            as in the tests.
     """
 
     def __init__(
@@ -142,18 +175,31 @@ class GuiApp:
         make_match: Callable[[GameSetup], Match],
         setup: GameSetup | None = None,
         clock: Callable[[], float] = time.monotonic,
+        history: MatchHistory | None = None,
     ) -> None:
         self._make_match: Callable[[GameSetup], Match] = make_match
         self._setup: GameSetup = setup if setup is not None else GameSetup()
         self._match: Match | None = None
         """The match being played, or ``None`` while the start screen is shown."""
-        self._clock: Callable[[], float] = clock
+        self._clock: PausableClock = PausableClock(clock)
+        self._panel: Panel | None = None
+        """The panel over the game, or ``None``."""
+        self._sounds: CardSounds = CardSounds()
+        self._history: MatchHistory | None = history
+        self._history_page: int = 0
+        self._history_lines: tuple[str, ...] = ()
+        """The History panel's text: the page of the scorebook shown."""
+        self._match_id: str = ""
+        """A name unique to the current match, so it is saved once."""
+        self._is_saved: bool = False
         self._running: bool = True
         self._painters: _Painters | None = None
         self._screen: pygame.Surface | None = None
         self._motion: _Motion | None = None
         self._bot_turn: _BotTurn | None = None
         """While a bot is choosing: its thinking time and its worker thread."""
+        self._effect: TableEffect | None = None
+        """Cards moving on the table, or ``None``."""
 
     @property
     def match(self) -> Match:
@@ -187,6 +233,11 @@ class GuiApp:
         return self._setup.settings
 
     @property
+    def panel(self) -> Panel | None:
+        """The panel over the game, or ``None`` when nothing covers it."""
+        return self._panel
+
+    @property
     def is_moving(self) -> bool:
         """True while the hands are changing places or turning over."""
         return self._current_motion() is not None
@@ -194,8 +245,12 @@ class GuiApp:
     def start_game(self) -> None:
         """Leave the start screen and begin a match with its choices."""
         self._match = self._make_match(self._setup)
+        self._match_id = uuid4().hex
+        self._is_saved = False
         self._motion = None
         self._bot_turn = None
+        self._effect = TableEffect(self._clock.now())
+        self._sound(Sound.DEAL)
         logger.info("New game: %s", " against ".join(self.match.names))
 
     def run(self) -> None:
@@ -234,13 +289,17 @@ class GuiApp:
         """Move the game on by itself: a bot plays once it has chosen and its time is over.
 
         The bot chooses on a worker thread (``play.thinking``), so the window keeps drawing
-        and answering events while an AI waits for the network.
+        and answering events while an AI waits for the network. While a panel is open the
+        bot may go on choosing, but its card waits: only the match that asked plays it, and
+        only once the game goes on.
         """
+        if self._panel is not None:
+            return
         match: Match | None = self._match
         if match is None or match.stage is not Stage.BOT_TURN:
             self._bot_turn = None
             return
-        now: float = self._clock()
+        now: float = self._clock.now()
         if self._bot_turn is None:
             thinking: BotThinking = BotThinking(match.bot_choice, match.view.hand[0])
             self._bot_turn = _BotTurn(Animation(now, BOT_THINK_SECONDS), thinking)
@@ -250,7 +309,8 @@ class GuiApp:
         card: Card | None = self._bot_turn.thinking.result(BOT_ANSWER_WAIT)
         if card is not None:
             self._bot_turn = None
-            match.play_bot_card(card)
+            before: PlayerView = match.view
+            self._after_play(match.play_bot_card(card), before)
 
     def handle(self, event: pygame.event.Event) -> None:
         """React to one window event.
@@ -262,6 +322,8 @@ class GuiApp:
             self._running = False
         elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
             self._on_key(event.key)  # full screen switches on every screen
+        elif self._on_controls(event):
+            return  # a panel or a button took the event
         elif self._match is None:
             self._handle_menu(event)
         elif event.type == pygame.KEYDOWN:
@@ -278,9 +340,29 @@ class GuiApp:
             surface: The window surface, or any surface of the window's size.
         """
         painters: _Painters = self._painters_for(surface.get_size())
-        if self._match is None:
+        if self._panel is None and self._match is None:
             painters.menu.draw(surface)
-            return
+        elif self._panel is None:
+            self._draw_match(surface, painters)
+        painters.controls.draw(surface, self._panel, self.in_menu, self.panel_lines)
+
+    def _draw_match(self, surface: pygame.Surface, painters: _Painters) -> None:
+        """Draw the match's current stage, and any cards moving over it.
+
+        While a played card flies, the table under it is drawn by the effect, as it was
+        before the play, so the card does not appear in its new place before it lands.
+        """
+        effect: TableEffect | None = self._current_effect()
+        now: float = self._clock.now()
+        if effect is not None and effect.is_flying(now):
+            painters.table.draw(surface, self._flight_state())
+        else:
+            self._draw_stage(surface, painters)
+        if effect is not None:
+            effect.draw(surface, painters.table.cards, painters.layout, now)
+
+    def _draw_stage(self, surface: pygame.Surface, painters: _Painters) -> None:
+        """Draw the match's current stage."""
         stage: Stage = self.match.stage
         if stage is Stage.TURN:
             self._draw_turn(surface, painters)
@@ -289,9 +371,120 @@ class GuiApp:
         elif stage is Stage.COVER:
             self._draw_handover(surface, painters)
         elif stage is Stage.HAND_OVER:
-            painters.screens.draw_hand_over(surface, self._match)
+            painters.screens.draw_hand_over(surface, self.match)
         else:
-            painters.screens.draw_game_over(surface, self._match)
+            painters.screens.draw_game_over(surface, self.match)
+
+    # --- Panels and buttons -------------------------------------------------
+
+    def _on_controls(self, event: pygame.event.Event) -> bool:
+        """Give an event to the panels and buttons first.
+
+        While a panel is open it takes every event, so nothing reaches the game behind it.
+
+        Returns:
+            True if the event was used here and must go no further.
+        """
+        if event.type == pygame.KEYDOWN:
+            if self._panel is not None and event.key == pygame.K_ESCAPE:
+                self._command(Command.BACK)
+                return True
+            if self._panel is None and not self.in_menu and event.key == pygame.K_p:
+                self._command(Command.PAUSE)
+                return True
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == LEFT_BUTTON:
+            command: Command | None = self._button_at(event.pos)
+            if command is not None:
+                self._command(command)
+                return True
+        return self._panel is not None
+
+    def _button_at(self, point: Point) -> Command | None:
+        """The button under the pointer, or ``None``."""
+        if self._painters is None:
+            return None
+        buttons: dict[Command, pygame.Rect] = self._painters.controls.buttons(
+            self._panel, self.in_menu
+        )
+        return next(
+            (command for command, rect in buttons.items() if rect.collidepoint(point)), None
+        )
+
+    def _command(self, command: Command) -> None:
+        """Carry out what a button says."""
+        if command in OPENS:
+            self._open(OPENS[command])
+            return
+        match command:
+            case Command.RESUME:
+                self._open(None)
+            case Command.BACK if self._panel is not None:
+                self._open(panel_after_back(self._panel, self.in_menu))
+            case Command.RESTART_NOW:
+                self._open(None)
+                self.start_game()
+            case Command.LEAVE_NOW:
+                self._open(None)
+                self._back_to_start_screen()
+            case Command.QUIT:
+                self._running = False
+            case Command.TRAY:
+                self._change_settings(replace(self.settings, tray=self.settings.tray.following()))
+                self._painters = None  # the tray is drawn once per size, so draw it again
+            case Command.SOUND:
+                self._change_settings(self.settings.switched("sound"))
+                self._sound(Sound.PLAY)  # turning it on plays a sample
+            case Command.HISTORY:
+                self._show_history_page(0)
+                self._open(Panel.HISTORY)
+            case Command.NEWER:
+                self._show_history_page(self._history_page - 1)
+            case Command.OLDER:
+                self._show_history_page(self._history_page + 1)
+
+    def _open(self, panel: Panel | None) -> None:
+        """Show a panel, or close it with ``None``; the clock stands still while one is open."""
+        self._panel = panel
+        if panel is None:
+            self._clock.resume()
+        else:
+            self._clock.pause()
+
+    @property
+    def panel_lines(self) -> tuple[str, ...]:
+        """The text of the open panel as it is drawn, one line each; empty without a panel."""
+        if self._panel is Panel.RULES:
+            return QUICK_RULES
+        if self._panel in (Panel.RESTART, Panel.LEAVE):
+            return (DISCARD_NOTE,)
+        if self._panel is Panel.OPTIONS:
+            return options_lines(self.settings)
+        if self._panel is Panel.HISTORY:
+            return self._history_lines
+        return ()
+
+    def _show_history_page(self, number: int) -> None:
+        """Read a page of the scorebook; past the oldest match, the last page stays shown."""
+        number = max(0, number)
+        try:
+            records = self._history.page(number) if self._history is not None else ()
+        except sqlite3.Error as error:
+            self._history_lines = (history_error_line(error),)
+            return
+        if records or number == 0:
+            self._history_page = number
+            self._history_lines = tuple(history_line(record) for record in records) or (
+                EMPTY_HISTORY,
+            )
+
+    def _back_to_start_screen(self) -> None:
+        """End the match and show the start screen with the last choices."""
+        self._match = None
+        self._motion = None
+        self._bot_turn = None
+        self._effect = None
+        if self._painters is not None:
+            self._painters.menu.begin(self._setup)
 
     # --- Input --------------------------------------------------------------
 
@@ -383,12 +576,15 @@ class GuiApp:
 
     def _play(self) -> None:
         """Play the chosen card; if the next player takes over, the hands change places."""
-        if self.match.play_selected() is None or self.match.stage is not Stage.COVER:
+        before: PlayerView = self.match.view
+        result: TurnResult | None = self.match.play_selected()
+        self._after_play(result, before)
+        if result is None or self.match.stage is not Stage.COVER:
             return
         view = self.match.view
         counts: tuple[int, int] = (view.opponent_card_count, len(view.hand))
         self._motion = _Motion(
-            _Move.SWAP, Animation(self._clock(), swap_duration(max(counts))), counts
+            _Move.SWAP, Animation(self._clock.now(), swap_duration(max(counts))), counts
         )
 
     def _go_on(self) -> None:
@@ -397,19 +593,63 @@ class GuiApp:
         On the hand-over, the next player's cards turn face up.
         """
         if self.match.stage is Stage.GAME_OVER:
-            self._match = None  # back to the start screen, with the last choices
-            if self._painters is not None:
-                self._painters.menu.begin(self._setup)
+            self._back_to_start_screen()
             return
         revealing: bool = self.match.stage is Stage.COVER
+        hand_number: int = self.match.hand_number
         self.match.confirm()
+        if self.match.hand_number != hand_number:  # the next hand was dealt
+            self._effect = TableEffect(self._clock.now())
+            self._sound(Sound.DEAL)
         if revealing:
             duration: float = flip_duration(len(self.match.view.hand))
-            self._motion = _Motion(_Move.FLIP, Animation(self._clock(), duration))
+            self._motion = _Motion(_Move.FLIP, Animation(self._clock.now(), duration))
+
+    def _after_play(self, result: TurnResult | None, before: PlayerView) -> None:
+        """What follows a card played by a person or a bot.
+
+        The card flies to the table, its sound plays, and a won match is saved.
+
+        Args:
+            result: What the card did, or ``None`` if no card was played.
+            before: The view of the player who played, from just before the card.
+        """
+        if result is None:
+            return
+        from_top: bool = self.match.is_bot(result.seat) and result.seat != self.match.screen_seat
+        played: PlayedCard = PlayedCard(result, before, from_top)
+        self._effect = TableEffect.after_play(self._clock.now(), played)
+        self._sound(sound_for(result))
+        if self.match.winner_name is not None:
+            self._save_match()
+
+    def _save_match(self) -> None:
+        """Save the finished match to the scorebook, once; a failure is only logged."""
+        if self._history is None or self._is_saved:
+            return
+        try:
+            ended: datetime = datetime.now().astimezone()
+            self._history.save(self._match_id, record_for(self.match, self._setup, ended))
+        except (OSError, sqlite3.Error) as error:
+            logger.warning("Could not save this match: %s", error)
+            return
+        self._is_saved = True
+        logger.info("Match saved to %s", self._history.path)
+
+    def _sound(self, sound: Sound) -> None:
+        """Play a sound if sound is on; turn sound off if this computer cannot play it."""
+        if self.settings.sound and not self._sounds.play(sound):
+            self._change_settings(replace(self.settings, sound=False))
+
+    def _current_effect(self) -> TableEffect | None:
+        """The cards still moving on the table, forgetting an effect that has ended."""
+        if self._effect is not None and self._effect.is_over(self._clock.now()):
+            self._effect = None
+        return self._effect
 
     def _current_motion(self) -> _Motion | None:
         """The movement still in progress, forgetting one that has ended."""
-        if self._motion is not None and self._motion.animation.is_done(self._clock()):
+        if self._motion is not None and self._motion.animation.is_done(self._clock.now()):
             self._motion = None
         return self._motion
 
@@ -421,7 +661,7 @@ class GuiApp:
             self._painters is None
             or (self._painters.layout.width, self._painters.layout.height) != size
         ):
-            self._painters = _Painters.for_size(size)
+            self._painters = _Painters.for_size(size, self.settings.tray)
             self._painters.menu.begin(self._setup)
             logger.debug("Painters made for %d x %d", *size)
         return self._painters
@@ -437,6 +677,21 @@ class GuiApp:
             hint=TURN_HINT,
             hints=self.settings.capture_hints,
         )
+
+    def _flight_state(self) -> TableState:
+        """The playing screen under a flying card: without its table cards.
+
+        Between turns the hand at the bottom is drawn face down, as the hands are changing
+        places while the card flies.
+        """
+        state: TableState = (
+            self._bot_turn_state() if self.match.stage is Stage.BOT_TURN else self._table_state()
+        )
+        empty_table: PlayerView = replace(state.view, table_cards=())
+        state = replace(state, view=empty_table, selected=None, hint=None)
+        if self.match.stage is Stage.COVER:
+            state = replace(state, hand_shown=HandShown.FACE_DOWN)
+        return state
 
     def _bot_turn_state(self) -> TableState:
         """A bot's turn, seen from the side of the person at the screen."""
@@ -458,7 +713,7 @@ class GuiApp:
             return
         state: TableState = replace(self._table_state(), selected=None, hand_shown=HandShown.HIDDEN)
         painters.table.draw(surface, state)
-        seconds: float = self._clock() - motion.animation.start
+        seconds: float = self._clock.now() - motion.animation.start
         painters.handover.draw_flip(surface, seconds, self.match.view.hand)
 
     def _draw_handover(self, surface: pygame.Surface, painters: _Painters) -> None:
@@ -471,7 +726,7 @@ class GuiApp:
         if motion is not None and motion.move is _Move.SWAP:
             hidden: TableState = replace(base, hand_shown=HandShown.HIDDEN, opponent_shown=False)
             painters.table.draw(surface, hidden)
-            seconds: float = self._clock() - motion.animation.start
+            seconds: float = self._clock.now() - motion.animation.start
             painters.handover.draw_swap(surface, seconds, motion.counts)
             return
         waiting: TableState = replace(

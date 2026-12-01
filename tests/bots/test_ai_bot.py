@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import random
+import re
 
 import pytest
 
@@ -80,6 +82,16 @@ def test_it_plays_the_card_the_model_names() -> None:
     assert system == SYSTEM_PROMPT
     assert "- 10H: captures 4S 6H." in prompt
     assert "played to 101 points" in prompt
+
+
+def test_the_debug_log_names_the_card_and_how_long_the_model_took(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    model: FakeModel = FakeModel('{"card": "10H", "reason": "Take ten."}')
+    bot: AiBot = AiBot(model, winning_score=101, fallback=LastCardBot())
+    with caplog.at_level(logging.DEBUG, logger="basra.bots.ai"):
+        bot.choose_card(view_of("10H KS"))
+    assert re.search(r"The AI plays 10♥ in \d+\.\d\d s: Take ten\.", caplog.text)
 
 
 @pytest.mark.parametrize("answer", ['{"card": "QH"}', "no idea", LlmError("timed out")])

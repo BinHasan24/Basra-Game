@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import ClassVar
 
 import pygame
@@ -10,6 +11,7 @@ import pytest
 
 from basra import __main__ as entry
 from basra.bots.ai_client import AiConfig, Provider
+from basra.play.history import MatchHistory
 from basra.play.match import Match
 from basra.play.settings import Settings
 from basra.play.setup import GameSetup
@@ -20,8 +22,14 @@ class FakeApp:
 
     made: ClassVar[list[FakeApp]] = []
 
-    def __init__(self, make_match: Callable[[GameSetup], Match], setup: GameSetup) -> None:
+    def __init__(
+        self,
+        make_match: Callable[[GameSetup], Match],
+        setup: GameSetup,
+        history: MatchHistory | None = None,
+    ) -> None:
         self.setup: GameSetup = setup
+        self.history: MatchHistory | None = history
         self.match: Match = make_match(setup)
         self.ran: bool = False
         FakeApp.made.append(self)
@@ -115,3 +123,25 @@ def test_incomplete_ai_settings_are_logged_and_ignored(
     run_main(monkeypatch)
     assert FakeApp.made[-1].setup.ai is None
     assert "The AI player is not set up: set BASRA_AI_MODEL" in caplog.text
+
+
+EXAMPLE_BOT: str = str(Path(__file__).parents[1] / "examples" / "first_card.py")
+
+
+def test_a_bot_file_is_offered_on_the_start_screen(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeApp.made.clear()
+    run_main(monkeypatch, "--bot-file", EXAMPLE_BOT)
+    setup: GameSetup = FakeApp.made[-1].setup
+    assert setup.external is not None
+    assert setup.external().get_name() == "First card"
+
+
+def test_a_bad_bot_file_stops_before_the_window_opens(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    broken: Path = tmp_path / "broken.py"
+    broken.write_text("x = 1\n", encoding="utf-8")
+    FakeApp.made.clear()
+    with pytest.raises(SystemExit, match=r"Could not load the bot: broken\.py must define one"):
+        run_main(monkeypatch, "--bot-file", str(broken))
+    assert not FakeApp.made

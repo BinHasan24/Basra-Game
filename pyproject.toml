@@ -22,7 +22,7 @@ basra = "basra.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"basra.assets" = ["fonts/*.ttf", "fonts/*.txt", "cards/*.png", "cards/*.txt"]
+"basra.assets" = ["fonts/*.ttf", "fonts/*.txt", "cards/*.png", "cards/*.txt", "sounds/*.wav"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
